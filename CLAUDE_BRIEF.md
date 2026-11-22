@@ -132,3 +132,6 @@ Per the official rules (section 5) a Submission is BOTH:
 - How is "no US users" enforced in the demo (notice only vs geo-block)? Patrick to decide.
 - Settlement window and reveal deadline lengths.
 - Which parts of Paywall Kit / Claw Checkout USDC are reused, from which commits.
+
+## Geo rule
+Geo rule (Patrick, 22 Nov 2026 19:21 CET): BOTH a geo-block AND the notice. The app must block US persons (IP-based geo check at the edge or middleware, plus an "I am not a US person" attestation before any paid call), and show the "Not available to US persons" notice. Treat the geo-block as a required MVP item with tests.
