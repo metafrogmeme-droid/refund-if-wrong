@@ -12,7 +12,7 @@ A stock agent sells sealed tokenized-stock calls per call in test USDC over x402
 - Devnet/testnet and test tokens only. No mainnet, no real funds.
 - No performance claims. Claw Guard, where referenced, is an unaudited prototype that ran in a paused demo on Arbitrum One. It is not a wallet firewall.
 
-See `CLAUDE_BRIEF.md` for the build brief.
+See `CLAUDE_BRIEF.md` for the build brief, `docs/PLAN.md` for the plan, `docs/THREAT_MODEL.md` for the threat model and `docs/PROVENANCE.md` for reused code.
 
 ## License
 
