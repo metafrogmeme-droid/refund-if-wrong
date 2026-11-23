@@ -1,0 +1,115 @@
+{
+  "description": "Seal format v1 known-answer vectors. commitment = keccak256(abi.encode(uint256 chainId, contract, publisher, bytes32 callId, feed, uint8 direction, bytes32 salt)); EVM ids are addresses, id32 vectors use bytes32 ids. Generated with viem by packages/core/test/gen-vectors.ts. Test data only.",
+  "vectors": [
+    {
+      "name": "evm-0",
+      "chainId": "84532",
+      "contract": "0xeac50c8d44b0f4d7d589bccb09040c1caad130f6",
+      "publisher": "0xc377c94d857b217ac94de730b94d5ce0a302f765",
+      "callId": "0x49522bb813f38e2914a87e0003da0fbad0fb4ff2fe030580677dab3550b137ee",
+      "feed": "0x7598c36964d9a4a365271e9cb4ca980b72d475cd",
+      "direction": 1,
+      "salt": "0x8cc74bc5d62bedb562d9db744f675f6f17511d1fbda67060d97d6aba346dc904",
+      "commitment": "0xd354f4a7a3d3c736a9ac3284341939e8b7341cdeae4bb904a8bc1fb8595021b0"
+    },
+    {
+      "name": "evm-1",
+      "chainId": "1983",
+      "contract": "0xc210a583c4ca070410b7c3aa418cec4c22874fab",
+      "publisher": "0xfcd4c1c5b701f7542f323d2a6f910749952b241d",
+      "callId": "0x8549ba0d2584adfacb7fbb2db2696f1995d6fff5c5b7edaa88d62494fc1e3323",
+      "feed": "0x18cb7ff6b0acac95304036593b23e1416a7d0603",
+      "direction": 2,
+      "salt": "0xad7b6b88034155f1e86d31a54d7723ede2183a6538ecab39ce7a7144ff280fcd",
+      "commitment": "0xb522b3f9960009496243fa87ec62d0baaed8d519dd2715e245880380726f5533"
+    },
+    {
+      "name": "evm-2",
+      "chainId": "421614",
+      "contract": "0x9a7aa75af4ccb62444b5e231d920ef0e91010936",
+      "publisher": "0xf976fa39d1afe29ab37156526ac12c044c881683",
+      "callId": "0x2594e199750800c0889904ae92a73316c64304a1f696ccc064a4232131a6b012",
+      "feed": "0x6ad29fad96ce65613d255352f2ba877b853a4bc2",
+      "direction": 1,
+      "salt": "0x7a5d8e65825a57020baadf484c031482b39cf6302a3ddf29cb80f1652561193b",
+      "commitment": "0x221f22e006bce9cb0f3e0b50785c69dee69f434d756d0c2cc65106182ad346be"
+    },
+    {
+      "name": "evm-3",
+      "chainId": "1",
+      "contract": "0x316d8926895b1ff1540bffb11946b2c080b764ca",
+      "publisher": "0x14257c9b259188bf0962e86582244923374ac461",
+      "callId": "0xad786171fc96d6ba44e305a9278ad24ae6b686ba6012568565526e215aa38402",
+      "feed": "0xef2e1255633cf0a93b1c7b9b51478e3759ac8ad2",
+      "direction": 2,
+      "salt": "0x9b261e5fdd9e82f612297fa39598884f9827d10fb283a08cb6da75642395178e",
+      "commitment": "0xfb2a936b3aa2b5fff0b1b7c5157402d61056fecf0436818aceee86b2e7e73ff6"
+    },
+    {
+      "name": "evm-4",
+      "chainId": "84532",
+      "contract": "0xb0b3dade1a33b2911dee7736ceb59db5db2dc55a",
+      "publisher": "0x7208bf82a2cfcdda5e47ff1f964f77c0c4928b3d",
+      "callId": "0xdb4f0193db79dfa65d90dc3d8c9f61699678004998b33f037392cffcd1487abc",
+      "feed": "0x4e992da6fd1700fecdfa93c6fc87e25c71538ee0",
+      "direction": 1,
+      "salt": "0xefd370b82435a43d3c6473f76490d8bfd5651ad4e1046a4bacda0bcf8df3b5df",
+      "commitment": "0xe497e306673a2245e5dbd1e17da5ed19f015069a9a9d81eb377041b379b02d80"
+    },
+    {
+      "name": "evm-5",
+      "chainId": "1983",
+      "contract": "0xfbe28d4b97f6ac317fdbb4d60818092c0d7a0f07",
+      "publisher": "0xc5e75cc5b5edb4dca2e905ae31e670f4704e4a24",
+      "callId": "0xd297e09a9903ea0b5a00904da6352244d53d53c1cf6f19847faa5951aec115ea",
+      "feed": "0xc94e5ded8124c3e1c65d9baa40248ce01b50a26b",
+      "direction": 2,
+      "salt": "0x3adf5b4423b2259399ebd565daf1f59929660b2fa087a7e3342042f5ce465cf0",
+      "commitment": "0xa534eef1d223fb86a7627448c2a7b81de82472764ecea9daa0eb0ad55cb4cb4e"
+    },
+    {
+      "name": "evm-6",
+      "chainId": "421614",
+      "contract": "0x663610d4c471a112a190ca18c58c8009b0b7ab76",
+      "publisher": "0xbcc10a02f42fa89d9f412ac8e9c307b258e0f23a",
+      "callId": "0x80b3b6cc8c7f26241488ccc5555449ea1b09f91ac8d2da0329fdf40ee4087826",
+      "feed": "0xfba20c7a849056a98aef7a44404423f3b11451ec",
+      "direction": 1,
+      "salt": "0x24e77581b3c8ad0bc3b4bfd7f23e463df916151c3cfe890375750fb306ee7f7a",
+      "commitment": "0xf28aac91dd595981cc0c3133a364fa72b49de8f22f7e3dadd18a37a91de47e0a"
+    },
+    {
+      "name": "evm-7",
+      "chainId": "1",
+      "contract": "0xf4f0a7f510027ffadc916e59ef3c99de5cebfb14",
+      "publisher": "0x2d7d7c5ff0b14530cf665d615ac1919d9242bcc7",
+      "callId": "0x90d00337f5edf85811ebb19ff0e3d803ed92d5ee55bb282c89d72a4845223844",
+      "feed": "0x66059e41c14295fa25b62fe0196e28c0d0005e0c",
+      "direction": 2,
+      "salt": "0x12516c5f52822f919252e0c51f81cb947f4b19f5223eca20265eeafc20703e56",
+      "commitment": "0x0517eb23c8f550650615d21fa64b819cdaafd34b8df27d746e70c8086e13aafb"
+    },
+    {
+      "name": "evm-edge-zero",
+      "chainId": "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+      "contract": "0x0000000000000000000000000000000000000000",
+      "publisher": "0x0000000000000000000000000000000000000000",
+      "callId": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "feed": "0x0000000000000000000000000000000000000000",
+      "direction": 2,
+      "salt": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "commitment": "0xc783edefc5bd4ebad6c7f691a620ee873fb498cc5569948b3da4bc60374007c6"
+    },
+    {
+      "name": "id32-0",
+      "chainId": "900001",
+      "contract": "0xda1928ea44ecd0efa305fbd472dc6a9142df0437ff8ad8305658f324577a00aa",
+      "publisher": "0x5eef82694e9f0f72ec00154bed27974a7e9464148353c4c5c53a90b7b1373df2",
+      "feed": "0x7c923898e59af20c33c59d72c4f2b485ab9111003ccf03caa808bd6331da8c25",
+      "callId": "0x2a423837330776154e2691619250610e0c9813c672a845b1ccb528ec0dec392b",
+      "direction": 1,
+      "salt": "0x243c4fea7ab0c0895e3212ffcaaf18d0e132f63595057d20c23fc246a8c2c09b",
+      "commitment": "0x8499df10c62cd4e3fee2db3ac8ca6666f8e0a28e32d8248016aa87ca3a5c005d"
+    }
+  ]
+}

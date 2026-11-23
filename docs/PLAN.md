@@ -3,7 +3,7 @@
 > Hackathon demo on Base Sepolia with test USDC only. Calls are demo outputs, not investment advice or a
 > recommendation to trade. Not available to US persons. Unaudited.
 
-Status: plan only. No code yet, nothing deployed. Source of truth: [`CLAUDE_BRIEF.md`](../CLAUDE_BRIEF.md).
+Status: M1 (core) in progress. Nothing deployed. Source of truth: [`CLAUDE_BRIEF.md`](../CLAUDE_BRIEF.md).
 Threat model: [`THREAT_MODEL.md`](THREAT_MODEL.md). Reused-code register: [`PROVENANCE.md`](PROVENANCE.md).
 Open questions are at the end of this file and in the PR #0 description. Where something is undecided, this plan
 gives a **proposal** and the matching open question. Nothing here is a final decision until Patrick answers.
@@ -306,12 +306,17 @@ General:
   Foundry, Semgrep, and gitleaks (download checked against its SHA-256).
 - No paid services, no live API keys, no `SEMGREP_APP_TOKEN`. Semgrep metrics off.
 - `pnpm install --frozen-lockfile` with dependency install scripts disabled.
+- pnpm hardening in `pnpm-workspace.yaml`:
+  - `minimumReleaseAge` of 7 days;
+  - `trustPolicy: no-downgrade`;
+  - `blockExoticSubdeps: true`.
+  Each trust-policy exception is pinned to one exact version with its reason (currently one: `undici-types@6.21.0`, type declarations used by `@types/node@22`).
 - No Dependabot: it opens non-draft PRs, which the hard rules do not allow.
 
 | Workflow | Checks | From |
 |---|---|---|
 | `security.yml` | gitleaks over the full git history (`--redact --exit-code 1`); `semgrep scan --error` with `p/default`, `p/secrets` and the registry's Solidity rules (`p/smart-contracts`) | PR #0 |
-| `ci.yml`: TypeScript | `prettier --check`; eslint (typescript-eslint strict-type-checked); `tsc --noEmit` strict with `noUncheckedIndexedAccess`; vitest + v8 coverage. **Fails below 90% lines in `packages/core`** and 80% in `apps/x402-server` | M1 |
+| `ci.yml`: TypeScript | `prettier --check`; eslint (typescript-eslint strict-type-checked); `tsc --noEmit` strict with `noUncheckedIndexedAccess`; vitest + v8 coverage. **Fails below 90% lines in `packages/core`** and 80% in `apps/x402-server` | M1 (live; the x402-server threshold arrives with M5) |
 | `ci.yml`: contracts | `forge fmt --check`; solhint; `forge build --sizes`; `forge test` (CI profile: fuzz 2000 runs, invariants 256 × 100); `forge coverage --report lcov` plus a check that **fails below 90% lines** on `contracts/src` (mocks excluded) | M2a |
 | `ci.yml`: claims | test that the disclaimer is verbatim in the README and the UI; banned-phrase check over README, UI and `docs/submission` | M1 / M7 |
 
