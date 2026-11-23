@@ -1,0 +1,17 @@
+{
+  "name": "@riw/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chain-agnostic core for Refund-if-Wrong Signals: seal codec, escrow state machine and rules. No I/O.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.4.0"
+  }
+}
