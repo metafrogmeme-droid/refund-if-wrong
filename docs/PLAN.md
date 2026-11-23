@@ -306,6 +306,11 @@ General:
   Foundry, Semgrep, and gitleaks (download checked against its SHA-256).
 - No paid services, no live API keys, no `SEMGREP_APP_TOKEN`. Semgrep metrics off.
 - `pnpm install --frozen-lockfile` with dependency install scripts disabled.
+- pnpm hardening in `pnpm-workspace.yaml`:
+  - `minimumReleaseAge` of 7 days;
+  - `trustPolicy: no-downgrade`;
+  - `blockExoticSubdeps: true`.
+  Each trust-policy exception is pinned to one exact version with its reason (currently one: `undici-types@6.21.0`, type declarations used by `@types/node@22`).
 - No Dependabot: it opens non-draft PRs, which the hard rules do not allow.
 
 | Workflow | Checks | From |

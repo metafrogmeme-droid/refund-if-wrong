@@ -37,7 +37,7 @@ funds.
 | T13 | Griefing deposits (calls the seller never offered) | Deposits require an EIP-712 quote signed by the seller's quote key, with an expiry | forge: deposit without a valid or unexpired quote reverts | M2b |
 | T14 | Seller key compromised | The seller key can only seal and reveal. It cannot move escrowed funds. Unsealed or unrevealed calls still refund on timeout | forge: seller cannot withdraw a buyer's credit; refunds still work after the seller misbehaves | M2b |
 | T15 | L2 timestamp drift or sequencer downtime | Windows measured in minutes or more; generous `settleWindow` (24 h proposed); deadlines checked with `block.timestamp` only | forge: boundary tests at each deadline ±1 s | M2a |
-| T16 | Supply chain | Lockfile with `--frozen-lockfile`; dependency install scripts disabled; actions pinned by commit SHA; OpenZeppelin pinned to a tagged commit; downloaded tools checked by SHA-256 | CI fails if the lockfile is out of date; review of pins in each PR | PR #0 onward |
+| T16 | Supply chain | Lockfile with `--frozen-lockfile`; dependency install scripts disabled; pnpm `minimumReleaseAge` of 7 days (and npm `min-release-age=7`); `trustPolicy: no-downgrade`, with each reviewed exception pinned to one exact version and its reason written in `pnpm-workspace.yaml`; `blockExoticSubdeps` (registry only); actions pinned by commit SHA; OpenZeppelin pinned to a tagged commit; downloaded tools checked by SHA-256 | CI fails if the lockfile is out of date; Semgrep's supply-chain rules check the package-manager settings; review of pins in each PR | PR #0 onward (pnpm settings from M1) |
 
 ## Accepted limitations (MVP)
 

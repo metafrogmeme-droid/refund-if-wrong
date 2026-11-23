@@ -1,3 +1,18 @@
 packages:
   - packages/*
   - apps/*
+
+# Supply-chain hardening (pnpm >= 10.26):
+# wait 7 days before resolving newly published versions,
+minimumReleaseAge: 10080
+# refuse a version whose publish trust evidence is weaker than an earlier version's,
+trustPolicy: no-downgrade
+# and only allow transitive dependencies from the registry (no git or tarball URLs).
+blockExoticSubdeps: true
+
+# Reviewed exceptions to trustPolicy, each pinned to one exact version:
+trustPolicyExclude:
+  # Type declarations only (no runtime code, no install scripts), required by @types/node@22 as ~6.21.0.
+  # Published 2024-11-13. undici-types shipped provenance for 6.17.0-6.19.2, stopped from 6.19.3 to 7.0.0
+  # and restored it in 7.1.0, so this version has none. Reviewed on 23 Nov 2026 in M1.
+  - undici-types@6.21.0
