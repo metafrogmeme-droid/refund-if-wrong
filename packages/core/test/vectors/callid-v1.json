@@ -1,0 +1,53 @@
+{
+  "description": "Call id known-answer vectors. callId = keccak256(abi.encode(uint256 chainId, address escrow, address buyer, bytes32 quoteId)). Generated with viem by packages/core/test/gen-vectors.ts. Test data only.",
+  "vectors": [
+    {
+      "name": "callid-0",
+      "chainId": "84532",
+      "escrow": "0x969daa67f2bf7df67aafc4fc860480e0526c6c0e",
+      "buyer": "0xf03f2399a13e1248d22a3ab72850d71ebd5145bb",
+      "quoteId": "0x845a2940669809b8c1babf48b6517edb87b80fb9e47f4bb9277259760eb9f581",
+      "callId": "0xbe8c83eb9a09a482c76d7d7c90367cd6c0f1f1c082a4612e78eaee19e7e05872"
+    },
+    {
+      "name": "callid-1",
+      "chainId": "1983",
+      "escrow": "0x0cff9574177c4a9d9e720d1d78e52cb0b018c5be",
+      "buyer": "0x62d8e2d3d0c906c706dbffd2aebf495476c1c99f",
+      "quoteId": "0x39e2638ff150f4fca2cf191e5f27a7af42f730a378fe07dc53819825c48c6a07",
+      "callId": "0xc01c320eb3aba44d6ee7aeb598cf0459e9ef8f1b5dec194b7a8ec666f6b3e8f4"
+    },
+    {
+      "name": "callid-2",
+      "chainId": "84532",
+      "escrow": "0x5934ebd20cfe80551ca8cf4fedde802b44af3c6a",
+      "buyer": "0x2ef19e516d50f23069484b3150f4c1e437a6f47a",
+      "quoteId": "0xff503793ec4f964c07ad9828c1a9f812c35ce0b13762467edb2410fb8c93f9d5",
+      "callId": "0x20f0a10ea7f07b00336601eba69ea36cc4eeeaeaa5f3df984d63ca3b782615ba"
+    },
+    {
+      "name": "callid-3",
+      "chainId": "1983",
+      "escrow": "0xca1ad0f28a8d02b88dd70ed042641731cea738e3",
+      "buyer": "0xb83f92c7f43b383841503d1a97705874cf18593e",
+      "quoteId": "0x809ddebcab9e5e0717e5c7ece6e7bd5786ca032061e438e7d5a4cb33daa88421",
+      "callId": "0xe0612a4da7d50409d333a80e97cfb908c21b7e5445e73f5aadcaebdbf9c55c16"
+    },
+    {
+      "name": "callid-4",
+      "chainId": "84532",
+      "escrow": "0xb0b5eacc69f50245883102e3916ff311044b18ac",
+      "buyer": "0x889cff5c1951edeb59d949166198f3683d7c757b",
+      "quoteId": "0xd0d9fa5a81d4c337b876f5278a0be03d9df21841b747752a4d303ab3d492dc83",
+      "callId": "0x2a2950ef0c9b9fba0905d11e4728803e67dd22787762577f26537a561fe03647"
+    },
+    {
+      "name": "callid-5",
+      "chainId": "1983",
+      "escrow": "0xcd8da830d0030224cd6775e78b07438a21701eda",
+      "buyer": "0xcec5d921433defabe57b16c6786e9af5b319571e",
+      "quoteId": "0x698675736d5ad66cdb8e57c9b9e3932e08a426594bb6dfc7caa8899a313fae2f",
+      "callId": "0x6266bf3111413f17311b525fdcd6261134ab5e78385368cb29e4b9093f5d351a"
+    }
+  ]
+}
