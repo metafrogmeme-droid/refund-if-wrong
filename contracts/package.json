@@ -1,0 +1,14 @@
+{
+  "name": "@riw/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Refund-if-Wrong escrow contract (Foundry). Testnet demo only, unaudited.",
+  "license": "MIT",
+  "scripts": {
+    "lint:sol": "solhint --max-warnings 0 'src/**/*.sol'"
+  },
+  "devDependencies": {
+    "@openzeppelin/contracts": "5.6.1",
+    "solhint": "6.2.5"
+  }
+}

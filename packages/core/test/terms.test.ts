@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_TERMS,
@@ -11,6 +12,7 @@ import {
   termsErrors,
   type CallTerms,
 } from '../src/index.ts';
+import { TERMS_VECTORS_PATH, termsVectorsFile } from './gen-vectors.ts';
 
 describe('terms', () => {
   it('default demo terms are valid and use 6-decimal amounts', () => {
@@ -42,5 +44,9 @@ describe('terms', () => {
     expect(targetTime(2000n, t)).toBe(2000n + t.horizon);
     expect(revealBy(2000n, t)).toBe(2000n + t.horizon + t.maxGap + t.revealWindow);
     expect(settleBy(2000n, t)).toBe(revealBy(2000n, t) + t.settleWindow);
+  });
+
+  it('the committed terms file (read by the escrow contract tests) is up to date', () => {
+    expect(readFileSync(TERMS_VECTORS_PATH, 'utf8')).toBe(termsVectorsFile());
   });
 });
