@@ -1,6 +1,7 @@
 packages:
   - packages/*
   - apps/*
+  - contracts
 
 # Supply-chain hardening (pnpm >= 10.26):
 # wait 7 days before resolving newly published versions,

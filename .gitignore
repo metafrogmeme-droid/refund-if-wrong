@@ -5,6 +5,7 @@ build/
 out/
 .next/
 coverage/
+lcov.info
 target/
 cache/
 broadcast/
