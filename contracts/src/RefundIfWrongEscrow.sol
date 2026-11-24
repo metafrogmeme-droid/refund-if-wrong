@@ -166,6 +166,8 @@ contract RefundIfWrongEscrow is ReentrancyGuard {
     /// @notice Sets the token and the seller. Both are immutable; there is no owner.
     /// @param usdc The test USDC token.
     /// @param seller The seller (publisher) account.
+    // Deliberately not payable: the contract has no way to return ETH, so ETH sent at deployment would be locked.
+    // nosemgrep: solidity.performance.non-payable-constructor.non-payable-constructor
     constructor(IERC20 usdc, address seller) {
         if (address(usdc) == address(0) || seller == address(0)) revert ZeroAddress();
         USDC = usdc;
@@ -226,7 +228,7 @@ contract RefundIfWrongEscrow is ReentrancyGuard {
         e.status = Status.Paid;
         e.paidAt = _now();
         e.terms = terms;
-        totalOpen += terms.amount;
+        totalOpen = totalOpen + terms.amount;
         emit Deposited(callId, msg.sender, quoteId, terms.amount);
 
         uint256 balanceBefore = USDC.balanceOf(address(this));
@@ -265,7 +267,7 @@ contract RefundIfWrongEscrow is ReentrancyGuard {
         if (block.timestamp < target) revert TooEarly(callId, target);
         uint256 deadline = _revealBy(e);
         if (block.timestamp > deadline) revert TooLate(callId, deadline);
-        if (direction != UP && direction != DOWN) revert BadOpening(callId);
+        if (direction == 0 || direction > DOWN) revert BadOpening(callId); // only UP (1) and DOWN (2) are valid
         if (commitmentOf(block.chainid, address(this), SELLER, callId, feed, direction, salt) != e.commitment) {
             revert BadOpening(callId);
         }
@@ -358,7 +360,7 @@ contract RefundIfWrongEscrow is ReentrancyGuard {
         e.settledAt = _now();
         totalOpen -= amount;
         owed[payee] += amount;
-        totalOwed += amount;
+        totalOwed = totalOwed + amount;
         emit Settled(callId, payee, amount, settlement, reason);
     }
 
