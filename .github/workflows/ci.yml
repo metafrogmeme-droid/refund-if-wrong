@@ -48,3 +48,53 @@ jobs:
 
       - name: Unit tests with coverage (core must stay at or above 90% lines)
         run: pnpm test:coverage
+
+  contracts:
+    name: Contracts (forge fmt, solhint, build, tests, coverage)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FOUNDRY_PROFILE: ci
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - name: Checkout (with the pinned forge-std submodule)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Set up pnpm (version from package.json packageManager)
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: pnpm
+
+      - name: Install (OpenZeppelin and solhint from the lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Foundry (pinned)
+        uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.9.0
+
+      - name: forge fmt --check
+        run: forge fmt --check
+
+      - name: solhint (no warnings allowed)
+        run: pnpm lint:sol
+
+      - name: forge build
+        run: forge build --sizes
+
+      - name: forge test (fuzz 2000 runs in the ci profile)
+        run: forge test -vvv
+
+      - name: forge coverage (fails below 90% lines in contracts/src)
+        run: |
+          forge coverage --report summary --report lcov
+          node scripts/check-coverage.mjs lcov.info 90
