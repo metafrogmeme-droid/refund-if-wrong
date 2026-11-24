@@ -2,7 +2,7 @@
 
 A stock agent sells sealed tokenized-stock calls per call in test USDC over x402. Payment sits in escrow; if the sealed call misses, the escrow contract refunds the buyer. MVP: Base Sepolia.
 
-**Status:** M1 in progress: the chain-agnostic core (`packages/core`) exists, with unit tests. No contracts or apps yet. Nothing is deployed.
+**Status:** the chain-agnostic core (`packages/core`, M1) is merged. The escrow contract skeleton (`contracts/`, M2a) is in progress; it has no oracle settlement yet, so every call ends refunded. No apps yet. Nothing is deployed.
 
 > Hackathon demo on Base Sepolia with test USDC only. Calls are demo outputs, not investment advice or a recommendation to trade. Not available to US persons. Unaudited.
 
@@ -28,6 +28,7 @@ pnpm format:check && pnpm lint && pnpm typecheck && pnpm test:coverage
 
 - `packages/core`: seal format v1, call id, terms and deadlines, hit/miss and timeout rules, the escrow state machine and the `ChainAdapter` interface. Pure TypeScript, no I/O; its only runtime dependency is `@noble/hashes`.
 - `pnpm vectors` regenerates the known-answer vectors in `packages/core/test/vectors/`. A test fails if the committed files are out of date.
+- `contracts/`: the Foundry escrow contract. Needs Foundry v1.9.0 and the `contracts/lib/forge-std` submodule (`git submodule update --init`). See `contracts/README.md` for its commands.
 
 ## License
 
