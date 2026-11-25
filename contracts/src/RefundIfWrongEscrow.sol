@@ -326,21 +326,29 @@ contract RefundIfWrongEscrow is EIP712, Ownable2Step, Pausable, ReentrancyGuard 
         Ownable(initialOwner)
     {
         if (address(usdc) == address(0) || seller == address(0) || quoteSigner == address(0)) revert ZeroAddress();
-        if (feedConfigs.length == 0 || feedConfigs.length > MAX_FEEDS) revert BadFeedConfig(feedConfigs.length);
+        uint256 n = feedConfigs.length;
+        if (n == 0 || n > MAX_FEEDS) revert BadFeedConfig(n);
         USDC = usdc;
         SELLER = seller;
         QUOTE_SIGNER = quoteSigner;
-        for (uint256 i = 0; i < feedConfigs.length; ++i) {
+        address[] memory list = new address[](n);
+        for (uint256 i = 0; i < n;) {
             FeedConfig memory f = feedConfigs[i];
             // Deployment-time validation of at most MAX_FEEDS entries: a bad entry must stop the deployment.
             // forge-lint: disable-next-line(require-revert-in-loop)
             if (!_isValidFeedConfig(f)) revert BadFeedConfig(i);
+            // Writing the allowlist is the point of this loop; it runs once, at deployment, over at most MAX_FEEDS.
+            // nosemgrep: solidity.performance.state-variable-read-in-a-loop.state-variable-read-in-a-loop
             _feedBounds[f.feed] = FeedBounds({
                 listed: true, minAnswer: SafeCast.toInt128(f.minAnswer), maxAnswer: SafeCast.toInt128(f.maxAnswer)
             });
-            _feedList.push(f.feed);
+            list[i] = f.feed;
             emit FeedListed(f.feed, f.minAnswer, f.maxAnswer);
+            unchecked {
+                ++i; // i < n <= MAX_FEEDS
+            }
         }
+        _feedList = list;
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -718,8 +726,8 @@ contract RefundIfWrongEscrow is EIP712, Ownable2Step, Pausable, ReentrancyGuard 
             return c;
         }
         Round memory r = _round(feed, proof.roundId);
-        if (proof.roundId > 1 && _round(feed, proof.roundId - 1).updatedAt >= referenceTime) {
-            revert NotFirstRound();
+        if (proof.roundId > 1) {
+            if (_round(feed, proof.roundId - 1).updatedAt >= referenceTime) revert NotFirstRound();
         }
         FeedBounds memory b = _feedBounds[feed];
         (c.ok, c.reason, c.price) = checkPrice(r, referenceTime, maxGap, block.timestamp, b.minAnswer, b.maxAnswer);

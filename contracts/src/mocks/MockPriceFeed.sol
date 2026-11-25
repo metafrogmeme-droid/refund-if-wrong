@@ -47,6 +47,8 @@ contract MockPriceFeed is IAggregatorV3 {
     /// @notice Creates an empty mock feed.
     /// @param pusher The account that may add rounds (not the seller).
     /// @param label A neutral label such as "STOCK-A / USD", 1 to 32 bytes.
+    // Deliberately not payable: the mock has no way to return ETH, so ETH sent at deployment would be locked.
+    // nosemgrep: solidity.performance.non-payable-constructor.non-payable-constructor
     constructor(address pusher, string memory label) {
         if (pusher == address(0)) revert ZeroAddress();
         if (bytes(label).length == 0 || bytes(label).length > 32) revert BadLabel();

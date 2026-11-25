@@ -122,4 +122,5 @@ forge coverage --report lcov && node scripts/check-coverage.mjs lcov.info 90
   - disabled on `MockPriceFeed.LABEL_PREFIX`: a clear "not market data" label matters more than a few gas.
 - **forge lint `reentrancy-events`:** disabled on the `Deposited` and `Scored` emits. The only calls before them are the `ecrecover` precompile and view reads of an allowlisted feed, both staticcalls that cannot change state or reenter. Every entry point is `nonReentrant`.
 - **forge lint `require-revert-in-loop`:** disabled on the constructor's feed validation. It runs once at deployment over at most 8 entries, and a bad entry must stop the deployment.
-- **Semgrep `solidity.performance.non-payable-constructor`:** suppressed on the constructor. The contract has no way to return ETH, so a payable constructor could lock ETH sent at deployment, all to save a few gas once.
+- **Semgrep `solidity.performance.non-payable-constructor`:** suppressed on the escrow's and `MockPriceFeed`'s constructors. Neither contract has a way to return ETH, so a payable constructor could lock ETH sent at deployment, all to save a few gas once.
+- **Semgrep `solidity.performance.state-variable-read-in-a-loop`:** suppressed on the one line in the constructor that writes a feed's bounds. Writing the allowlist is the point of that loop, and it runs once, at deployment, over at most 8 entries.
