@@ -8,6 +8,8 @@ import {Pausable} from "@openzeppelin/contracts/utils/Pausable.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {RefundIfWrongEscrow} from "../src/RefundIfWrongEscrow.sol";
 import {FeeOnTransferToken, MockUSDC, MockUSDC3009, ReentrantToken} from "./mocks/MockUSDC.sol";
+import {MockPriceFeed} from "../src/mocks/MockPriceFeed.sol";
+import {BadFeed} from "./mocks/BadFeed.sol";
 
 contract RefundIfWrongEscrowTest is Test {
     RefundIfWrongEscrow internal escrow;
@@ -23,7 +25,9 @@ contract RefundIfWrongEscrowTest is Test {
     address internal quoteSigner = vm.addr(QUOTE_SIGNER_PK);
     address internal buyer = vm.addr(BUYER_PK);
     address internal stranger = vm.addr(STRANGER_PK);
-    address internal feed = makeAddr("feed");
+    address internal pusher = makeAddr("pusher");
+    MockPriceFeed internal priceFeed;
+    address internal feed;
     bytes32 internal constant SALT = keccak256("salt");
     bytes32 internal constant QUOTE = keccak256("quote-1");
     uint256 internal constant T0 = 1_000_000;
@@ -36,13 +40,21 @@ contract RefundIfWrongEscrowTest is Test {
     function setUp() public {
         vm.warp(T0);
         usdc = new MockUSDC();
-        escrow = new RefundIfWrongEscrow(usdc, seller, quoteSigner, owner);
+        priceFeed = new MockPriceFeed(pusher, "STOCK-A / USD");
+        feed = address(priceFeed);
+        escrow = new RefundIfWrongEscrow(usdc, seller, quoteSigner, owner, _feedConfigs(feed));
         usdc.mint(buyer, START_BALANCE);
         vm.prank(buyer);
         usdc.approve(address(escrow), type(uint256).max);
     }
 
     // ----------------------------------------------------------------------------------------------- helpers
+
+    /// @dev One allowlisted feed with wide bounds (1 to 1,000,000 with 8 decimals).
+    function _feedConfigs(address f) internal pure returns (RefundIfWrongEscrow.FeedConfig[] memory c) {
+        c = new RefundIfWrongEscrow.FeedConfig[](1);
+        c[0] = RefundIfWrongEscrow.FeedConfig({feed: f, minAnswer: 1, maxAnswer: 1_000_000e8});
+    }
 
     /// @dev The core's DEFAULT_TERMS (packages/core/src/terms.ts).
     function _terms() internal pure returns (RefundIfWrongEscrow.Terms memory) {
@@ -125,13 +137,13 @@ contract RefundIfWrongEscrowTest is Test {
 
     function test_constructor_rejectsZeroAddresses() public {
         vm.expectRevert(RefundIfWrongEscrow.ZeroAddress.selector);
-        new RefundIfWrongEscrow(IERC20(address(0)), seller, quoteSigner, owner);
+        new RefundIfWrongEscrow(IERC20(address(0)), seller, quoteSigner, owner, _feedConfigs(feed));
         vm.expectRevert(RefundIfWrongEscrow.ZeroAddress.selector);
-        new RefundIfWrongEscrow(usdc, address(0), quoteSigner, owner);
+        new RefundIfWrongEscrow(usdc, address(0), quoteSigner, owner, _feedConfigs(feed));
         vm.expectRevert(RefundIfWrongEscrow.ZeroAddress.selector);
-        new RefundIfWrongEscrow(usdc, seller, address(0), owner);
+        new RefundIfWrongEscrow(usdc, seller, address(0), owner, _feedConfigs(feed));
         vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableInvalidOwner.selector, address(0)));
-        new RefundIfWrongEscrow(usdc, seller, quoteSigner, address(0));
+        new RefundIfWrongEscrow(usdc, seller, quoteSigner, address(0), _feedConfigs(feed));
     }
 
     function test_constructor_setsImmutablesAndOwner() public view {
@@ -228,7 +240,7 @@ contract RefundIfWrongEscrowTest is Test {
 
     function test_deposit_rejectsFeeOnTransferToken() public {
         FeeOnTransferToken fot = new FeeOnTransferToken();
-        RefundIfWrongEscrow e2 = new RefundIfWrongEscrow(fot, seller, quoteSigner, owner);
+        RefundIfWrongEscrow e2 = new RefundIfWrongEscrow(fot, seller, quoteSigner, owner, _feedConfigs(feed));
         fot.mint(buyer, 10e6);
         RefundIfWrongEscrow.Quote memory q = _quote(buyer, QUOTE, _terms());
         bytes memory sig = _sign(e2, q, QUOTE_SIGNER_PK);
@@ -327,7 +339,7 @@ contract RefundIfWrongEscrowTest is Test {
     }
 
     function test_quote_signedForAnotherEscrowIsRejected() public {
-        RefundIfWrongEscrow other = new RefundIfWrongEscrow(usdc, seller, quoteSigner, owner);
+        RefundIfWrongEscrow other = new RefundIfWrongEscrow(usdc, seller, quoteSigner, owner, _feedConfigs(feed));
         RefundIfWrongEscrow.Quote memory q = _quote(buyer, QUOTE, _terms());
         bytes memory sigForOther = _sign(other, q, QUOTE_SIGNER_PK);
         _expectBadQuote(q, sigForOther);
@@ -365,7 +377,7 @@ contract RefundIfWrongEscrowTest is Test {
 
     function _setUp3009() internal returns (MockUSDC3009 token, RefundIfWrongEscrow e3) {
         token = new MockUSDC3009();
-        e3 = new RefundIfWrongEscrow(token, seller, quoteSigner, owner);
+        e3 = new RefundIfWrongEscrow(token, seller, quoteSigner, owner, _feedConfigs(feed));
         token.mint(buyer, START_BALANCE);
     }
 
@@ -806,7 +818,7 @@ contract RefundIfWrongEscrowTest is Test {
 
     function test_withdraw_blocksReentrancy() public {
         ReentrantToken token = new ReentrantToken();
-        RefundIfWrongEscrow e2 = new RefundIfWrongEscrow(token, seller, quoteSigner, owner);
+        RefundIfWrongEscrow e2 = new RefundIfWrongEscrow(token, seller, quoteSigner, owner, _feedConfigs(feed));
         token.mint(buyer, 10e6);
         RefundIfWrongEscrow.Quote memory q = _quote(buyer, QUOTE, _terms());
         bytes memory sig = _sign(e2, q, QUOTE_SIGNER_PK);
@@ -865,4 +877,389 @@ contract RefundIfWrongEscrowTest is Test {
         RefundIfWrongEscrow.Quote memory q = _quote(buyer, QUOTE, _terms());
         _expectBadQuote(q, _sign(escrow, q, pk));
     }
+
+    // ----------------------------------------------------------------------------------------------- feeds
+
+    function test_feeds_areFixedAtDeployment() public view {
+        address[] memory list = escrow.feeds();
+        assertEq(list.length, 1);
+        assertEq(list[0], feed);
+        (bool listed, int256 minAnswer, int256 maxAnswer) = escrow.feedBounds(feed);
+        assertTrue(listed);
+        assertEq(minAnswer, 1);
+        assertEq(maxAnswer, 1_000_000e8);
+        (listed,,) = escrow.feedBounds(stranger);
+        assertFalse(listed);
+    }
+
+    function test_feeds_badConfigsRevert() public {
+        RefundIfWrongEscrow.FeedConfig[] memory none = new RefundIfWrongEscrow.FeedConfig[](0);
+        vm.expectRevert(abi.encodeWithSelector(RefundIfWrongEscrow.BadFeedConfig.selector, 0));
+        new RefundIfWrongEscrow(usdc, seller, quoteSigner, owner, none);
+
+        RefundIfWrongEscrow.FeedConfig[] memory nine = new RefundIfWrongEscrow.FeedConfig[](9);
+        vm.expectRevert(abi.encodeWithSelector(RefundIfWrongEscrow.BadFeedConfig.selector, 9));
+        new RefundIfWrongEscrow(usdc, seller, quoteSigner, owner, nine);
+
+        _expectBadFeedConfig(stranger, 1, 100, 0); // no code at that address
+        _expectBadFeedConfig(feed, 0, 100, 0); // min below 1
+        _expectBadFeedConfig(feed, 1, int256(type(int128).max) + 1, 0); // max above int128
+        _expectBadFeedConfig(feed, 200, 100, 0); // min above max
+
+        RefundIfWrongEscrow.FeedConfig[] memory dup = new RefundIfWrongEscrow.FeedConfig[](2);
+        dup[0] = RefundIfWrongEscrow.FeedConfig({feed: feed, minAnswer: 1, maxAnswer: 100});
+        dup[1] = dup[0];
+        vm.expectRevert(abi.encodeWithSelector(RefundIfWrongEscrow.BadFeedConfig.selector, 1));
+        new RefundIfWrongEscrow(usdc, seller, quoteSigner, owner, dup);
+    }
+
+    function _expectBadFeedConfig(address f, int256 minAnswer, int256 maxAnswer, uint256 index) internal {
+        RefundIfWrongEscrow.FeedConfig[] memory c = new RefundIfWrongEscrow.FeedConfig[](1);
+        c[0] = RefundIfWrongEscrow.FeedConfig({feed: f, minAnswer: minAnswer, maxAnswer: maxAnswer});
+        vm.expectRevert(abi.encodeWithSelector(RefundIfWrongEscrow.BadFeedConfig.selector, index));
+        new RefundIfWrongEscrow(usdc, seller, quoteSigner, owner, c);
+    }
+
+    function test_reveal_rejectsAFeedThatIsNotAllowlisted() public {
+        MockPriceFeed unlisted = new MockPriceFeed(seller, "SELLER-RUN / USD");
+        bytes32 callId = _deposit();
+        bytes32 c = escrow.commitmentOf(block.chainid, address(escrow), seller, callId, address(unlisted), UP, SALT);
+        vm.prank(seller);
+        escrow.seal(callId, c);
+        (, uint256 target,,) = escrow.deadlines(callId);
+        vm.warp(target);
+        vm.expectRevert(abi.encodeWithSelector(RefundIfWrongEscrow.FeedNotAllowed.selector, callId, address(unlisted)));
+        escrow.reveal(callId, address(unlisted), UP, SALT);
+    }
+
+    // ----------------------------------------------------------------------------------------------- settlement
+
+    function _push(int256 answer) internal returns (uint80 roundId) {
+        vm.prank(pusher);
+        roundId = priceFeed.push(answer);
+    }
+
+    function _proof(uint80 roundId) internal pure returns (RefundIfWrongEscrow.RoundProof memory) {
+        return RefundIfWrongEscrow.RoundProof({roundId: roundId, stall: false});
+    }
+
+    function _stall(uint80 roundId) internal pure returns (RefundIfWrongEscrow.RoundProof memory) {
+        return RefundIfWrongEscrow.RoundProof({roundId: roundId, stall: true});
+    }
+
+    function _sealedWith(bytes32 quoteId, uint8 direction) internal returns (bytes32 callId) {
+        callId = _depositAs(buyer, quoteId, _terms());
+        bytes32 c = _commitment(callId, direction);
+        vm.prank(seller);
+        escrow.seal(callId, c);
+    }
+
+    /// @dev An older round, then seal with the entry round in the same block, then the exit round at target, reveal.
+    function _ready(bytes32 quoteId, uint8 direction, int256 entryPrice, int256 exitPrice)
+        internal
+        returns (bytes32 callId, uint80 entryRound, uint80 exitRound)
+    {
+        _push(42e8);
+        vm.warp(vm.getBlockTimestamp() + 1);
+        callId = _sealedWith(quoteId, direction);
+        entryRound = _push(entryPrice);
+        (, uint256 target,,) = escrow.deadlines(callId);
+        vm.warp(target);
+        exitRound = _push(exitPrice);
+        escrow.reveal(callId, feed, direction, SALT);
+    }
+
+    function _expectOutcome(
+        bytes32 quoteId,
+        uint8 direction,
+        int256 entryPrice,
+        int256 exitPrice,
+        RefundIfWrongEscrow.Outcome outcome,
+        RefundIfWrongEscrow.Reason reason
+    ) internal {
+        (bytes32 callId, uint80 entryRound, uint80 exitRound) = _ready(quoteId, direction, entryPrice, exitPrice);
+        bool sellerPaid = outcome == RefundIfWrongEscrow.Outcome.Hit;
+        uint256 sellerBefore = escrow.owed(seller);
+        uint256 buyerBefore = escrow.owed(buyer);
+        vm.expectEmit(address(escrow));
+        emit RefundIfWrongEscrow.Scored(
+            callId,
+            outcome,
+            entryRound,
+            entryPrice,
+            RefundIfWrongEscrow.VoidReason.None,
+            exitRound,
+            exitPrice,
+            RefundIfWrongEscrow.VoidReason.None
+        );
+        vm.expectEmit(address(escrow));
+        emit RefundIfWrongEscrow.Settled(
+            callId,
+            sellerPaid ? seller : buyer,
+            1e6,
+            sellerPaid ? RefundIfWrongEscrow.Settlement.PaidToSeller : RefundIfWrongEscrow.Settlement.Refunded,
+            reason
+        );
+        vm.prank(stranger); // anyone may settle
+        escrow.settle(callId, _proof(entryRound), _proof(exitRound));
+        assertEq(escrow.owed(seller), sellerBefore + (sellerPaid ? 1e6 : 0));
+        assertEq(escrow.owed(buyer), buyerBefore + (sellerPaid ? 0 : 1e6));
+        _assertBooks();
+    }
+
+    function test_settle_outcomesAndPayouts() public {
+        RefundIfWrongEscrow.Outcome hit = RefundIfWrongEscrow.Outcome.Hit;
+        RefundIfWrongEscrow.Outcome miss = RefundIfWrongEscrow.Outcome.Miss;
+        RefundIfWrongEscrow.Outcome flat = RefundIfWrongEscrow.Outcome.Flat;
+        _expectOutcome("up-hit", UP, 100e8, 102e8, hit, RefundIfWrongEscrow.Reason.Hit);
+        _expectOutcome("down-hit", DOWN, 100e8, 95e8, hit, RefundIfWrongEscrow.Reason.Hit);
+        _expectOutcome("up-miss", UP, 100e8, 98e8, miss, RefundIfWrongEscrow.Reason.Miss);
+        _expectOutcome("down-miss", DOWN, 100e8, 105e8, miss, RefundIfWrongEscrow.Reason.Miss);
+        // 10 bps of 100e8 is exactly 0.1e8: a move of exactly the band is FLAT (refund), one unit more is a move.
+        _expectOutcome("flat-up-edge", UP, 100e8, 100.1e8, flat, RefundIfWrongEscrow.Reason.Flat);
+        _expectOutcome("flat-down-edge", DOWN, 100e8, 99.9e8, flat, RefundIfWrongEscrow.Reason.Flat);
+        _expectOutcome("flat-unchanged", UP, 100e8, 100e8, flat, RefundIfWrongEscrow.Reason.Flat);
+        _expectOutcome("past-band-up", UP, 100e8, 100.1e8 + 1, hit, RefundIfWrongEscrow.Reason.Hit);
+        _expectOutcome("past-band-down", UP, 100e8, 99.9e8 - 1, miss, RefundIfWrongEscrow.Reason.Miss);
+        vm.prank(seller);
+        assertEq(escrow.withdraw(), 3e6, "three hits paid to the seller");
+        vm.prank(buyer);
+        assertEq(escrow.withdraw(), 6e6, "six refunds");
+        assertEq(usdc.balanceOf(address(escrow)), 0);
+    }
+
+    function _expectVoid(
+        bytes32 callId,
+        RefundIfWrongEscrow.RoundProof memory entry,
+        RefundIfWrongEscrow.RoundProof memory exit,
+        RefundIfWrongEscrow.VoidReason entryVoid,
+        RefundIfWrongEscrow.VoidReason exitVoid,
+        int256 entryPrice,
+        int256 exitPrice
+    ) internal {
+        vm.expectEmit(address(escrow));
+        emit RefundIfWrongEscrow.Scored(
+            callId,
+            RefundIfWrongEscrow.Outcome.Void,
+            entry.roundId,
+            entryPrice,
+            entryVoid,
+            exit.roundId,
+            exitPrice,
+            exitVoid
+        );
+        vm.expectEmit(address(escrow));
+        emit RefundIfWrongEscrow.Settled(
+            callId, buyer, 1e6, RefundIfWrongEscrow.Settlement.Refunded, RefundIfWrongEscrow.Reason.Void
+        );
+        escrow.settle(callId, entry, exit);
+        assertEq(escrow.owed(seller), 0, "a VOID call never pays the seller");
+    }
+
+    function test_settle_lateEntryRoundIsVoid() public {
+        _push(42e8);
+        vm.warp(vm.getBlockTimestamp() + 1);
+        bytes32 callId = _sealedWith(QUOTE, UP);
+        (, uint256 sealedAtPlusGap) = (0, block.timestamp + 1 hours);
+        vm.warp(sealedAtPlusGap + 1); // the feed was silent for more than maxGap after the seal
+        uint80 late = _push(100e8);
+        escrow.reveal(callId, feed, UP, SALT);
+        // The same late round is also the first one after target, and only 30 min + 1 s after it: usable.
+        _expectVoid(
+            callId,
+            _proof(late),
+            _proof(late),
+            RefundIfWrongEscrow.VoidReason.Stalled,
+            RefundIfWrongEscrow.VoidReason.None,
+            0,
+            100e8
+        );
+    }
+
+    function test_settle_firstRoundEverNeedsNoPredecessor() public {
+        // The feed's very first round is pushed in the seal's block: round 1 proves the entry price on its own.
+        bytes32 callId = _sealedWith(QUOTE, UP);
+        uint80 first = _push(100e8);
+        assertEq(first, 1);
+        (, uint256 target,,) = escrow.deadlines(callId);
+        vm.warp(target);
+        uint80 exitRound = _push(103e8);
+        escrow.reveal(callId, feed, UP, SALT);
+        escrow.settle(callId, _proof(first), _proof(exitRound));
+        assertEq(uint8(escrow.getEscrow(callId).reason), uint8(RefundIfWrongEscrow.Reason.Hit));
+    }
+
+    function test_settle_stallProofsAreVoid() public {
+        uint80 old = _push(42e8);
+        vm.warp(block.timestamp + 1);
+        bytes32 callId = _sealedWith(QUOTE, UP);
+        (, uint256 target,,) = escrow.deadlines(callId);
+        vm.warp(target + 1 hours + 1); // more than maxGap after the target (and so after the seal), still before revealBy
+        escrow.reveal(callId, feed, UP, SALT);
+        _expectVoid(
+            callId,
+            _stall(old),
+            _stall(old),
+            RefundIfWrongEscrow.VoidReason.Stalled,
+            RefundIfWrongEscrow.VoidReason.Stalled,
+            0,
+            0
+        );
+    }
+
+    /// @dev An escrow on a BadFeed with bounds 1 to 1000e8; round 1 before the seal, round 2 the entry, round 3 exit.
+    function _badFeedCall(int256 entryAnswer, uint256 entryUpdatedDelay, uint80 entryAnsweredIn, int256 exitAnswer)
+        internal
+        returns (RefundIfWrongEscrow e, BadFeed bad, bytes32 callId)
+    {
+        bad = new BadFeed();
+        RefundIfWrongEscrow.FeedConfig[] memory c = new RefundIfWrongEscrow.FeedConfig[](1);
+        c[0] = RefundIfWrongEscrow.FeedConfig({feed: address(bad), minAnswer: 1, maxAnswer: 1000e8});
+        e = new RefundIfWrongEscrow(usdc, seller, quoteSigner, owner, c);
+        vm.prank(buyer);
+        usdc.approve(address(e), type(uint256).max);
+        RefundIfWrongEscrow.Quote memory q = _quote(buyer, QUOTE, _terms());
+        bytes memory sig = _sign(e, q, QUOTE_SIGNER_PK);
+        vm.prank(buyer);
+        callId = e.deposit(q, sig);
+        bytes32 commitment = e.commitmentOf(block.chainid, address(e), seller, callId, address(bad), UP, SALT);
+        vm.prank(seller);
+        e.seal(callId, commitment);
+        uint256 sealedAt = vm.getBlockTimestamp();
+        (, uint256 target,,) = e.deadlines(callId);
+        bad.setRound(1, 42e8, sealedAt - 10, 1);
+        bad.setRound(2, entryAnswer, sealedAt + entryUpdatedDelay, entryAnsweredIn);
+        bad.setRound(3, exitAnswer, target, 3);
+        vm.warp(target);
+        e.reveal(callId, address(bad), UP, SALT);
+    }
+
+    function _expectBadEntry(
+        int256 entryAnswer,
+        uint256 entryUpdatedDelay,
+        uint80 entryAnsweredIn,
+        RefundIfWrongEscrow.VoidReason expected
+    ) internal {
+        (RefundIfWrongEscrow e,, bytes32 callId) = _badFeedCall(entryAnswer, entryUpdatedDelay, entryAnsweredIn, 101e8);
+        vm.expectEmit(address(e));
+        emit RefundIfWrongEscrow.Scored(
+            callId, RefundIfWrongEscrow.Outcome.Void, 2, 0, expected, 3, 101e8, RefundIfWrongEscrow.VoidReason.None
+        );
+        e.settle(callId, _proof(2), _proof(3));
+        assertEq(uint8(e.getEscrow(callId).reason), uint8(RefundIfWrongEscrow.Reason.Void));
+        assertEq(e.owed(buyer), 1e6);
+        assertEq(e.owed(seller), 0);
+    }
+
+    function test_settle_badDataIsVoid() public {
+        _expectBadEntry(0, 0, 2, RefundIfWrongEscrow.VoidReason.NonPositive);
+        _expectBadEntry(-1, 0, 2, RefundIfWrongEscrow.VoidReason.NonPositive);
+        _expectBadEntry(int256(type(int128).max) + 1, 0, 2, RefundIfWrongEscrow.VoidReason.Overflow);
+        _expectBadEntry(100e8, 0, 1, RefundIfWrongEscrow.VoidReason.StaleRound);
+        _expectBadEntry(1001e8, 0, 2, RefundIfWrongEscrow.VoidReason.OutOfBounds);
+    }
+
+    function test_settle_futureTimestampIsVoid() public {
+        // A broken feed whose round 2 claims a time after the settle. Round 2 is then the first round at or after
+        // both the seal and the target, so it proves both prices, and both are VOID.
+        (RefundIfWrongEscrow e, BadFeed bad, bytes32 callId) = _badFeedCall(100e8, 0, 2, 101e8);
+        bad.setRound(2, 100e8, block.timestamp + 1 days, 2);
+        bad.setRound(3, 101e8, block.timestamp + 1 days, 3);
+        vm.expectEmit(address(e));
+        emit RefundIfWrongEscrow.Scored(
+            callId,
+            RefundIfWrongEscrow.Outcome.Void,
+            2,
+            0,
+            RefundIfWrongEscrow.VoidReason.FutureTimestamp,
+            2,
+            0,
+            RefundIfWrongEscrow.VoidReason.FutureTimestamp
+        );
+        e.settle(callId, _proof(2), _proof(2));
+        // Round 3 is not the first round after the target (round 2 is), so it is rejected as a proof.
+        assertEq(uint8(e.getEscrow(callId).reason), uint8(RefundIfWrongEscrow.Reason.Void));
+    }
+
+    function test_settle_laterRoundIsNotTheFirstAfterTarget() public {
+        (RefundIfWrongEscrow e, BadFeed bad, bytes32 callId) = _badFeedCall(100e8, 0, 2, 101e8);
+        bad.setRound(2, 100e8, block.timestamp + 1 days, 2);
+        bad.setRound(3, 101e8, block.timestamp + 1 days, 3);
+        vm.expectRevert(RefundIfWrongEscrow.NotFirstRound.selector);
+        e.settle(callId, _proof(2), _proof(3));
+    }
+
+    function test_settle_malformedProofsRevert() public {
+        (bytes32 callId, uint80 entryRound, uint80 exitRound) = _ready(QUOTE, UP, 100e8, 102e8);
+        uint80 before = entryRound - 1; // the round pushed before the seal
+        uint80 later = _push(103e8); // a second round after the target
+
+        vm.expectRevert(RefundIfWrongEscrow.RoundBeforeReference.selector);
+        escrow.settle(callId, _proof(before), _proof(exitRound));
+        vm.expectRevert(RefundIfWrongEscrow.NotFirstRound.selector);
+        escrow.settle(callId, _proof(entryRound), _proof(later));
+        vm.expectRevert(RefundIfWrongEscrow.StallNotLatest.selector);
+        escrow.settle(callId, _stall(before), _proof(exitRound));
+        vm.expectRevert(RefundIfWrongEscrow.StallFeedUpdated.selector);
+        escrow.settle(callId, _proof(entryRound), _stall(later));
+        vm.expectRevert(abi.encodeWithSelector(MockPriceFeed.NoSuchRound.selector, later + 1));
+        escrow.settle(callId, _proof(entryRound), _proof(later + 1));
+        // The correct proofs still settle afterwards.
+        escrow.settle(callId, _proof(entryRound), _proof(exitRound));
+        assertEq(escrow.owed(seller), 1e6);
+    }
+
+    function test_settle_stallProofTooEarlyReverts() public {
+        uint80 old = _push(42e8);
+        vm.warp(block.timestamp + 1);
+        bytes32 callId = _sealedWith(QUOTE, UP);
+        (, uint256 target,,) = escrow.deadlines(callId);
+        vm.warp(target); // only 30 min after the seal: maxGap (1 h) has not passed
+        escrow.reveal(callId, feed, UP, SALT);
+        vm.expectRevert(RefundIfWrongEscrow.StallTooEarly.selector);
+        escrow.settle(callId, _stall(old), _stall(old));
+    }
+
+    function test_settle_roundIdMismatchReverts() public {
+        (RefundIfWrongEscrow e, BadFeed bad, bytes32 callId) = _badFeedCall(100e8, 0, 2, 101e8);
+        bad.setReportedIdOverride(9);
+        vm.expectRevert(RefundIfWrongEscrow.RoundIdMismatch.selector);
+        e.settle(callId, _proof(2), _proof(3));
+    }
+
+    function test_settle_stateAndDeadline() public {
+        bytes32 paid = _depositAs(buyer, keccak256("paid"), _terms());
+        vm.expectRevert(
+            abi.encodeWithSelector(RefundIfWrongEscrow.WrongState.selector, paid, RefundIfWrongEscrow.Status.Paid)
+        );
+        escrow.settle(paid, _proof(1), _proof(1));
+
+        (bytes32 callId, uint80 entryRound, uint80 exitRound) = _ready(QUOTE, UP, 100e8, 102e8);
+        (,,, uint256 settleBy) = escrow.deadlines(callId);
+        vm.prank(owner);
+        escrow.pause(); // pausing never blocks settlement
+        vm.warp(settleBy + 1);
+        vm.expectRevert(abi.encodeWithSelector(RefundIfWrongEscrow.TooLate.selector, callId, settleBy));
+        escrow.settle(callId, _proof(entryRound), _proof(exitRound));
+        vm.warp(settleBy);
+        escrow.settle(callId, _proof(entryRound), _proof(exitRound));
+        vm.expectRevert(abi.encodeWithSelector(RefundIfWrongEscrow.AlreadySettled.selector, callId));
+        escrow.settle(callId, _proof(entryRound), _proof(exitRound));
+    }
+
+    function test_settle_sealedButNotRevealedIsWrongState() public {
+        bytes32 callId = _sealedWith(QUOTE, UP);
+        vm.expectRevert(
+            abi.encodeWithSelector(RefundIfWrongEscrow.WrongState.selector, callId, RefundIfWrongEscrow.Status.Sealed)
+        );
+        escrow.settle(callId, _proof(1), _proof(1));
+    }
+
+    function test_rules_scoreRejectsOutOfRangePrices() public {
+        vm.expectRevert(RefundIfWrongEscrow.PriceOutOfRange.selector);
+        escrow.score(UP, 0, 1, 10);
+        vm.expectRevert(RefundIfWrongEscrow.PriceOutOfRange.selector);
+        escrow.score(UP, 1, int256(type(int128).max) + 1, 10);
+    }
 }
+
