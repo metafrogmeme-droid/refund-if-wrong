@@ -3,7 +3,7 @@
 > Hackathon demo on Base Sepolia with test USDC only. Calls are demo outputs, not investment advice or a
 > recommendation to trade. Not available to US persons. Unaudited.
 
-Status: M1 to M4 merged (core, escrow, price settlement against a labelled mock feed, Base adapter with deploy script and runbook); M5a (x402 server: geo-block, attestation, status API) and M5b (escrow-3009 quote, relayed deposit, on-chain receipt) in review. Nothing deployed. Source of truth: [`CLAUDE_BRIEF.md`](../CLAUDE_BRIEF.md).
+Status: M1 to M5 merged (core, escrow, price settlement against a labelled mock feed, Base adapter with deploy script and runbook, x402 server with geo-block, attestation and the escrow-3009 paid flow); M6 (seller agent stub, dry run by default) in review. Nothing deployed. Source of truth: [`CLAUDE_BRIEF.md`](../CLAUDE_BRIEF.md).
 Threat model: [`THREAT_MODEL.md`](THREAT_MODEL.md). Reused-code register: [`PROVENANCE.md`](PROVENANCE.md).
 Open questions are at the end of this file and in the PR #0 description. Where something is undecided, this plan
 gives a **proposal** and the matching open question. Nothing here is a final decision until Patrick answers.
@@ -335,6 +335,17 @@ Invariant tests (M2b): every deposit ends in exactly one of paid or refunded, an
 always covers open deposits plus credited balances.
 
 ## 13. Open questions (also in the PR #0 description)
+
+**Parked on 25 Nov 2026, with these placeholders in force until Patrick decides:**
+
+- **How demo keys are delivered** (the quote signer, the relayer and the seller):
+  - nothing in the repo loads a key;
+  - the x402 server answers `503` to quotes unless a quote signer and a relayer are injected in code;
+  - the seller agent's `--live` is refused (exit code 2);
+  - the anvil tests use anvil's dev accounts.
+- **US territories:** blocked together with the US (AS, GU, MP, PR, UM, VI).
+- **Geo-block for the local demo:** fail closed, with no bypass switch. Loopback gets `451` unless a trusted edge header is configured or the database contains the address.
+- **The x402 scheme:** the custom `escrow-3009` scheme with its buyer helper stays. Standard `exact` clients cannot pay it.
 
 1. **Repo visibility:** GitHub reports `refund-if-wrong` as **public**. The brief says private, and making it
    public needs Patrick's yes. Is that intended? Nothing has been changed.
