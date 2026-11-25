@@ -11,15 +11,18 @@ import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 import {IERC3009} from "./interfaces/IERC3009.sol";
+import {IAggregatorV3} from "./interfaces/IAggregatorV3.sol";
 
-/// @title Refund-if-Wrong escrow (M2b)
+/// @title Refund-if-Wrong escrow (M3)
 /// @author HUMANOID-TRADERS / RUNECLAW
 /// @notice Hackathon demo on Base Sepolia with test USDC only. Calls are demo outputs, not investment advice or a
 /// recommendation to trade. Not available to US persons. Unaudited.
 /// @dev Holds test USDC per call: Paid -> Sealed -> Revealed -> Settled{PaidToSeller | Refunded}.
 /// This is the on-chain side of the state machine in packages/core/src/stateMachine.ts and must match it.
 /// Every deposit carries a quote signed by the seller's quote key (EIP-712), so deposits start from the seller's
-/// geo-gated server. No oracle settlement yet: a call can only end Refunded (fail closed). Price settlement: M3.
+/// geo-gated server. A revealed call is settled by anyone with round proofs from its allowlisted price feed:
+/// HIT pays the seller; MISS, FLAT and VOID (bad, stale or missing prices) refund the buyer. Feeds and their price
+/// bounds are fixed at deployment. In the MVP they are MockPriceFeed contracts with synthetic demo prices.
 /// The owner can only pause and unpause NEW deposits. No function can move escrowed funds except the rules below,
 /// and seal, reveal, refund and withdraw keep working while paused.
 contract RefundIfWrongEscrow is EIP712, Ownable2Step, Pausable, ReentrancyGuard {
@@ -81,6 +84,68 @@ contract RefundIfWrongEscrow is EIP712, Ownable2Step, Pausable, ReentrancyGuard 
         bytes32 s;
     }
 
+    /// @notice Result of scoring a call. Same as Outcome in packages/core.
+    enum Outcome {
+        None,
+        Hit,
+        Miss,
+        Flat,
+        Void
+    }
+
+    /// @notice Why a price could not be used. Same as VoidReason in packages/core.
+    enum VoidReason {
+        None,
+        NonPositive,
+        Overflow,
+        StaleRound,
+        FutureTimestamp,
+        Stalled,
+        OutOfBounds
+    }
+
+    /// @notice A price feed to allowlist at deployment, with inclusive sanity bounds for its answers.
+    struct FeedConfig {
+        address feed;
+        int256 minAnswer;
+        int256 maxAnswer;
+    }
+
+    /// @notice How a settlement proves one price.
+    /// @dev `stall == false`: `roundId` is the first round with updatedAt >= the reference time (proven by also
+    /// reading round `roundId - 1`). `stall == true`: `roundId` is the latest round and is older than the reference
+    /// time while more than maxGap has passed, so the feed stayed silent and the price is VOID.
+    struct RoundProof {
+        uint80 roundId;
+        bool stall;
+    }
+
+    /// @notice One round as read from a feed (the AggregatorV3 return values, in order).
+    // Memory-only and kept in AggregatorV3's field order for readability; packing would gain nothing.
+    // solhint-disable-next-line gas-struct-packing
+    struct Round {
+        uint80 roundId;
+        int256 answer;
+        uint256 startedAt;
+        uint256 updatedAt;
+        uint80 answeredInRound;
+    }
+
+    struct FeedBounds {
+        bool listed;
+        int128 minAnswer;
+        int128 maxAnswer;
+    }
+
+    // Memory-only; packing would gain nothing.
+    // solhint-disable-next-line gas-struct-packing
+    struct PriceCheck {
+        bool ok;
+        VoidReason reason;
+        int256 price;
+        uint80 roundId;
+    }
+
     struct Escrow {
         address buyer;
         Status status;
@@ -128,6 +193,10 @@ contract RefundIfWrongEscrow is EIP712, Ownable2Step, Pausable, ReentrancyGuard 
     uint256 public constant MAX_SETTLE_WINDOW = 30 days;
     /// @notice Widest flat band in basis points.
     uint256 public constant MAX_FLAT_BAND_BPS = 1000;
+    /// @notice Largest price the rules accept, so the scoring arithmetic stays far inside 256 bits.
+    int256 public constant INT128_MAX = type(int128).max;
+    /// @notice Most feeds that can be allowlisted at deployment.
+    uint256 public constant MAX_FEEDS = 8;
 
     // EIP-712 fixes these type strings exactly; the compiler hashes them at compile time, so their length costs nothing.
     // solhint-disable gas-small-strings
@@ -149,6 +218,8 @@ contract RefundIfWrongEscrow is EIP712, Ownable2Step, Pausable, ReentrancyGuard 
     address public immutable QUOTE_SIGNER;
 
     mapping(bytes32 callId => Escrow escrow) private _escrows;
+    mapping(address feed => FeedBounds bounds) private _feedBounds;
+    address[] private _feedList;
     /// @notice Credited balances waiting for `withdraw` (pull payments).
     mapping(address account => uint256 amount) public owed;
     /// @notice Sum of amounts held for calls that are not settled yet.
@@ -191,6 +262,32 @@ contract RefundIfWrongEscrow is EIP712, Ownable2Step, Pausable, ReentrancyGuard 
     /// @param amount Test USDC base units sent.
     event Withdrawn(address indexed account, uint256 amount);
 
+    /// @notice A feed was allowlisted at deployment.
+    /// @param feed The feed.
+    /// @param minAnswer Smallest accepted answer.
+    /// @param maxAnswer Largest accepted answer.
+    event FeedListed(address indexed feed, int256 minAnswer, int256 maxAnswer);
+
+    /// @notice A revealed call was scored from proven prices.
+    /// @param callId The call.
+    /// @param outcome HIT, MISS, FLAT or VOID.
+    /// @param entryRound The round used for the entry price.
+    /// @param entryPrice The entry price (0 if VOID).
+    /// @param entryVoid Why the entry price was unusable, or None.
+    /// @param exitRound The round used for the exit price.
+    /// @param exitPrice The exit price (0 if VOID).
+    /// @param exitVoid Why the exit price was unusable, or None.
+    event Scored(
+        bytes32 indexed callId,
+        Outcome outcome,
+        uint80 entryRound,
+        int256 entryPrice,
+        VoidReason entryVoid,
+        uint80 exitRound,
+        int256 exitPrice,
+        VoidReason exitVoid
+    );
+
     error ZeroAddress();
     error NotFound(bytes32 callId);
     error AlreadyExists(bytes32 callId);
@@ -206,22 +303,44 @@ contract RefundIfWrongEscrow is EIP712, Ownable2Step, Pausable, ReentrancyGuard 
     error NotBuyer();
     error QuoteExpired(uint256 expiry);
     error BadQuoteSignature();
+    error BadFeedConfig(uint256 index);
+    error FeedNotAllowed(bytes32 callId, address feed);
+    error RoundBeforeReference();
+    error NotFirstRound();
+    error RoundIdMismatch();
+    error StallNotLatest();
+    error StallFeedUpdated();
+    error StallTooEarly();
+    error PriceOutOfRange();
 
     /// @notice Sets the token, the seller, the quote signer (all immutable) and the owner (pause only).
     /// @param usdc The test USDC token.
     /// @param seller The seller (publisher) account.
     /// @param quoteSigner The key that signs quotes; use a different key from the seller.
     /// @param initialOwner The owner, who can only pause and unpause new deposits.
+    /// @param feedConfigs The price feeds calls may use (1 to MAX_FEEDS), each with its answer bounds. Fixed for good.
     // Deliberately not payable: the contract has no way to return ETH, so ETH sent at deployment would be locked.
     // nosemgrep: solidity.performance.non-payable-constructor.non-payable-constructor
-    constructor(IERC20 usdc, address seller, address quoteSigner, address initialOwner)
+    constructor(IERC20 usdc, address seller, address quoteSigner, address initialOwner, FeedConfig[] memory feedConfigs)
         EIP712("RefundIfWrongEscrow", "1")
         Ownable(initialOwner)
     {
         if (address(usdc) == address(0) || seller == address(0) || quoteSigner == address(0)) revert ZeroAddress();
+        if (feedConfigs.length == 0 || feedConfigs.length > MAX_FEEDS) revert BadFeedConfig(feedConfigs.length);
         USDC = usdc;
         SELLER = seller;
         QUOTE_SIGNER = quoteSigner;
+        for (uint256 i = 0; i < feedConfigs.length; ++i) {
+            FeedConfig memory f = feedConfigs[i];
+            // Deployment-time validation of at most MAX_FEEDS entries: a bad entry must stop the deployment.
+            // forge-lint: disable-next-line(require-revert-in-loop)
+            if (!_isValidFeedConfig(f)) revert BadFeedConfig(i);
+            _feedBounds[f.feed] = FeedBounds({
+                listed: true, minAnswer: SafeCast.toInt128(f.minAnswer), maxAnswer: SafeCast.toInt128(f.maxAnswer)
+            });
+            _feedList.push(f.feed);
+            emit FeedListed(f.feed, f.minAnswer, f.maxAnswer);
+        }
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -357,6 +476,8 @@ contract RefundIfWrongEscrow is EIP712, Ownable2Step, Pausable, ReentrancyGuard 
         if (commitmentOf(block.chainid, address(this), SELLER, callId, feed, direction, salt) != e.commitment) {
             revert BadOpening(callId);
         }
+        // The seller cannot point a call at a feed it controls: only feeds fixed at deployment count.
+        if (!_feedBounds[feed].listed) revert FeedNotAllowed(callId, feed);
 
         e.feed = feed;
         e.direction = direction;
@@ -386,9 +507,31 @@ contract RefundIfWrongEscrow is EIP712, Ownable2Step, Pausable, ReentrancyGuard 
             revert AlreadySettled(callId);
         }
         // Deadlines are inclusive, exactly as in packages/core: the refund opens one second after the deadline.
-        // solhint-disable-next-line gas-strict-inequalities
         if (block.timestamp <= deadline) revert TooEarly(callId, deadline + 1);
         _settle(callId, e, Settlement.Refunded, reason);
+    }
+
+    /// @notice Scores a revealed call from proven feed prices and credits the payee. Anyone may call it, until
+    /// `settleBy`. Unusable prices make the call VOID (refund); malformed proofs revert, so nobody can force a VOID.
+    /// @param callId The call.
+    /// @param entry Proof of the entry price: the first round at or after the seal time (or a stall proof).
+    /// @param exit Proof of the exit price: the first round at or after the target time (or a stall proof).
+    function settle(bytes32 callId, RoundProof calldata entry, RoundProof calldata exit) external nonReentrant {
+        Escrow storage e = _existing(callId);
+        if (e.status == Status.Settled) revert AlreadySettled(callId);
+        if (e.status != Status.Revealed) revert WrongState(callId, e.status);
+        uint256 deadline = _settleBy(e);
+        if (block.timestamp > deadline) revert TooLate(callId, deadline);
+
+        PriceCheck memory pe = _provePrice(e.feed, entry, e.sealedAt, e.terms.maxGap);
+        PriceCheck memory px = _provePrice(e.feed, exit, _target(e), e.terms.maxGap);
+        Outcome outcome = (pe.ok && px.ok) ? score(e.direction, pe.price, px.price, e.terms.flatBandBps) : Outcome.Void;
+        (Settlement settlement, Reason reason) = _payout(outcome);
+        // The only calls before these events are view reads (STATICCALL) of an allowlisted feed, which cannot
+        // change state or reenter; every entry point is nonReentrant.
+        // forge-lint: disable-next-line(reentrancy-events)
+        emit Scored(callId, outcome, pe.roundId, pe.price, pe.reason, px.roundId, px.price, px.reason);
+        _settle(callId, e, settlement, reason);
     }
 
     /// @notice Sends the caller's credited balance (pull payment).
@@ -405,6 +548,70 @@ contract RefundIfWrongEscrow is EIP712, Ownable2Step, Pausable, ReentrancyGuard 
     // ---------------------------------------------------------------------------------------------------------------
     // Views
     // ---------------------------------------------------------------------------------------------------------------
+
+    /// @notice The allowlisted feeds.
+    /// @return The feed addresses, in deployment order.
+    function feeds() external view returns (address[] memory) {
+        return _feedList;
+    }
+
+    /// @notice A feed's allowlist entry.
+    /// @param feed The feed.
+    /// @return listed Whether calls may use it.
+    /// @return minAnswer Smallest accepted answer.
+    /// @return maxAnswer Largest accepted answer.
+    function feedBounds(address feed) external view returns (bool listed, int256 minAnswer, int256 maxAnswer) {
+        FeedBounds memory b = _feedBounds[feed];
+        return (b.listed, b.minAnswer, b.maxAnswer);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Rules, identical to packages/core/src/rules.ts (checked against the core's rules vectors)
+    // ---------------------------------------------------------------------------------------------------------------
+
+    /// @notice Checks the round proven to be the first at or after `referenceTime`, in the core's order.
+    /// @dev Reverts for a round older than its reference time (a malformed proof, never a VOID).
+    /// @param r The round.
+    /// @param referenceTime The seal time (entry) or target time (exit).
+    /// @param maxGap Longest accepted gap between the reference time and the round.
+    /// @param nowTime The current time.
+    /// @param minAnswer Smallest accepted answer.
+    /// @param maxAnswer Largest accepted answer.
+    /// @return ok Whether the price is usable.
+    /// @return reason Why not, or None.
+    /// @return price The price if usable, else 0.
+    function checkPrice(
+        Round memory r,
+        uint256 referenceTime,
+        uint256 maxGap,
+        uint256 nowTime,
+        int256 minAnswer,
+        int256 maxAnswer
+    ) public pure returns (bool ok, VoidReason reason, int256 price) {
+        if (r.updatedAt < referenceTime) revert RoundBeforeReference();
+        if (r.answer <= 0) return (false, VoidReason.NonPositive, 0);
+        if (r.answer > INT128_MAX) return (false, VoidReason.Overflow, 0);
+        if (r.answeredInRound < r.roundId) return (false, VoidReason.StaleRound, 0);
+        if (r.updatedAt > nowTime) return (false, VoidReason.FutureTimestamp, 0);
+        if (r.updatedAt - referenceTime > maxGap) return (false, VoidReason.Stalled, 0);
+        if (r.answer < minAnswer || r.answer > maxAnswer) return (false, VoidReason.OutOfBounds, 0);
+        return (true, VoidReason.None, r.answer);
+    }
+
+    /// @notice Integer-only scoring: FLAT if |exit - entry| * 10_000 <= entry * flatBandBps, then HIT or MISS.
+    /// @param direction UP (1) or DOWN (2).
+    /// @param entry Entry price, 1 to INT128_MAX.
+    /// @param exit Exit price, 1 to INT128_MAX.
+    /// @param flatBandBps Flat band in basis points.
+    /// @return The outcome (never VOID).
+    function score(uint8 direction, int256 entry, int256 exit, uint256 flatBandBps) public pure returns (Outcome) {
+        if (entry <= 0 || exit <= 0 || entry > INT128_MAX || exit > INT128_MAX) revert PriceOutOfRange();
+        uint256 en = SafeCast.toUint256(entry);
+        uint256 ex = SafeCast.toUint256(exit);
+        uint256 diff = ex > en ? ex - en : en - ex;
+        if (diff * 10_000 <= en * flatBandBps) return Outcome.Flat;
+        return ((direction == UP) == (ex > en)) ? Outcome.Hit : Outcome.Miss;
+    }
 
     /// @notice The EIP-712 digest the quote signer signs for `quote` (domain "RefundIfWrongEscrow", version "1").
     /// @param quote The quote.
@@ -493,6 +700,51 @@ contract RefundIfWrongEscrow is EIP712, Ownable2Step, Pausable, ReentrancyGuard 
                 t.flatBandBps
             )
         );
+    }
+
+    /// @dev Proves one price from the call's feed. Malformed proofs revert; unusable prices come back as VOID.
+    function _provePrice(address feed, RoundProof calldata proof, uint256 referenceTime, uint256 maxGap)
+        private
+        view
+        returns (PriceCheck memory c)
+    {
+        c.roundId = proof.roundId;
+        if (proof.stall) {
+            Round memory latest = _latestRound(feed);
+            if (latest.roundId != proof.roundId) revert StallNotLatest();
+            if (latest.updatedAt >= referenceTime) revert StallFeedUpdated();
+            if (block.timestamp <= referenceTime + maxGap) revert StallTooEarly();
+            c.reason = VoidReason.Stalled;
+            return c;
+        }
+        Round memory r = _round(feed, proof.roundId);
+        if (proof.roundId > 1 && _round(feed, proof.roundId - 1).updatedAt >= referenceTime) {
+            revert NotFirstRound();
+        }
+        FeedBounds memory b = _feedBounds[feed];
+        (c.ok, c.reason, c.price) = checkPrice(r, referenceTime, maxGap, block.timestamp, b.minAnswer, b.maxAnswer);
+    }
+
+    function _isValidFeedConfig(FeedConfig memory f) private view returns (bool) {
+        return f.feed.code.length > 0 && f.minAnswer >= 1 && f.maxAnswer <= INT128_MAX && f.minAnswer <= f.maxAnswer
+            && !_feedBounds[f.feed].listed;
+    }
+
+    function _round(address feed, uint80 roundId) private view returns (Round memory r) {
+        (r.roundId, r.answer, r.startedAt, r.updatedAt, r.answeredInRound) = IAggregatorV3(feed).getRoundData(roundId);
+        if (r.roundId != roundId) revert RoundIdMismatch();
+    }
+
+    function _latestRound(address feed) private view returns (Round memory r) {
+        (r.roundId, r.answer, r.startedAt, r.updatedAt, r.answeredInRound) = IAggregatorV3(feed).latestRoundData();
+    }
+
+    /// @dev HIT pays the seller; MISS, FLAT (open question 9: conservative default) and VOID refund the buyer.
+    function _payout(Outcome outcome) private pure returns (Settlement, Reason) {
+        if (outcome == Outcome.Hit) return (Settlement.PaidToSeller, Reason.Hit);
+        if (outcome == Outcome.Miss) return (Settlement.Refunded, Reason.Miss);
+        if (outcome == Outcome.Flat) return (Settlement.Refunded, Reason.Flat);
+        return (Settlement.Refunded, Reason.Void);
     }
 
     function _settle(bytes32 callId, Escrow storage e, Settlement settlement, Reason reason) private {
