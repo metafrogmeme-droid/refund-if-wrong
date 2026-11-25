@@ -48,11 +48,12 @@ is added. Exact resolved versions, transitive ones included, are in `pnpm-lock.y
 | `@hono/node-server` | 1.19.18 | MIT | x402 server: runs the Hono app on Node's HTTP server (no dependencies, no install scripts) | M5a |
 | Foundry (`forge`, tool only) | v1.9.0 (commit `6056c58`); CI uses `foundry-rs/foundry-toolchain` v1.9.2 pinned by SHA | MIT or Apache-2.0 | build, test, coverage, fmt | M2a |
 
-Planned later: React and Vite (M7).
+No front-end framework is used: the buyer page (M7) is plain TypeScript, so React and Vite, planned in M0, were not needed.
 
 Third-party data, not in the repo: the DB-IP "IP to Country Lite" database (CC BY 4.0), downloaded by a human for the x402 server's geo-block. Pages that use it must credit DB-IP. The tests use a fixture that maps only reserved documentation address ranges to synthetic countries.
 
 The escrow contract (`contracts/src/RefundIfWrongEscrow.sol`, M2a, M2b and M3) was written from scratch in this repository, along with its interfaces `IERC3009.sol` and `IAggregatorV3.sol`, `MockPriceFeed.sol`, its tests and the test-only token and feed mocks. The EIP-3009 mock follows the public EIP-3009 specification.
+- M7's buyer page (`apps/web`), the server's browser pages and static routes, `docs/DEMO.md` and their tests were written from scratch in this repository. There are no new dependencies: the page is plain TypeScript compiled by `tsc`. It shows the DB-IP credit that the CC BY 4.0 licence requires.
 - M6's seller agent (`apps/seller-agent`: the opening store, the demo strategy, the seal, reveal and settle steps and the CLI) and its tests were written from scratch in this repository. It has no new dependencies.
 - M5's x402 server (`apps/x402-server`: IP parsing, the DB-IP CSV parser, the country resolver, the gates, the status API, the `escrow-3009` codecs and the paid flow) and its tests were written from scratch in this repository. The `escrow-3009` messages follow the shape of x402's public payment-requirements and `X-PAYMENT` format; no x402 library or Paywall Kit code was used (open question 6).
 - M4's Base adapter (`packages/adapter-base`), the deploy script (`contracts/script/Deploy.s.sol`), the deploy runbook and their tests were written from scratch in this repository. `src/abi.ts` is generated from this repository's own Foundry build. No code was copied from any other repository.
