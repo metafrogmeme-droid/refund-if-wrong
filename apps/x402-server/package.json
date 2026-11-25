@@ -1,0 +1,21 @@
+{
+  "name": "@riw/x402-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "x402 server for Refund-if-Wrong Signals: geo-block and attestation gate, status API. Testnet demo only.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "start": "node --experimental-strip-types src/main.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "1.19.18",
+    "@riw/adapter-base": "workspace:*",
+    "@riw/core": "workspace:*",
+    "hono": "4.13.17",
+    "viem": "2.57.17"
+  }
+}

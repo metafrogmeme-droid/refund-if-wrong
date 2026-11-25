@@ -14,14 +14,18 @@ export type AdapterErrorKind =
 
 export class AdapterError extends Error {
   override readonly name = 'AdapterError';
+  readonly kind: AdapterErrorKind;
+  /** For `revert`: the contract's custom error name (e.g. `TooEarly`) and its arguments. */
+  readonly contractError: { name: string; args: readonly unknown[] } | undefined;
   constructor(
-    readonly kind: AdapterErrorKind,
+    kind: AdapterErrorKind,
     message: string,
-    /** For `revert`: the contract's custom error name (e.g. `TooEarly`) and its arguments. */
-    readonly contractError?: { name: string; args: readonly unknown[] },
+    contractError?: { name: string; args: readonly unknown[] },
     options?: { cause?: unknown },
   ) {
     super(message, options);
+    this.kind = kind;
+    this.contractError = contractError;
   }
 }
 
