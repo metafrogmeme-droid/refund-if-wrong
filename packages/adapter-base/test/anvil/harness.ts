@@ -13,8 +13,9 @@ import { foundry } from 'viem/chains';
 import { afterEach, beforeEach, inject } from 'vitest';
 import { mockPriceFeedAbi, escrowAbi } from '../../src/abi.ts';
 import { createBaseAdapter } from '../../src/adapter.ts';
+import type { AnvilContext } from './globalSetup.ts';
 
-export const ctx = inject('anvil');
+export const ctx: AnvilContext = inject('anvil');
 
 const transport = http(ctx.rpcUrl);
 export const publicClient = createPublicClient({ chain: foundry, transport });

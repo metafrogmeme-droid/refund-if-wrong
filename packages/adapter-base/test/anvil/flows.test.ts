@@ -128,6 +128,24 @@ describe('deposits', () => {
     });
   });
 
+  it('reads the Deposited event of a deposit transaction back from its receipt', async () => {
+    const signed = await quote();
+    await mint(buyer, amount);
+    const buyerAdapter = adapterFor(buyer);
+    await buyerAdapter.approve(amount);
+    const callId = buyerAdapter.callIdOf(buyer, signed.quoteId);
+    const tx = await buyerAdapter.deposit(callId, amount, { kind: 'approve', quote: signed });
+    expect(await relay.readDeposit(tx.hash as Hex)).toEqual({
+      callId,
+      buyer: buyer.toLowerCase(),
+      quoteId: signed.quoteId,
+      amount,
+    });
+    // A transaction that emitted no Deposited event (the approval) reads as null.
+    const approval = await buyerAdapter.approve(1n);
+    expect(await relay.readDeposit(approval.hash as Hex)).toBeNull();
+  });
+
   it('takes a deposit after an approval, sent by the buyer', async () => {
     const signed = await quote();
     await mint(buyer, amount);

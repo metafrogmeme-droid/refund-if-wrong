@@ -29,6 +29,7 @@ import {
   erc20Abi,
   hashDomain,
   parseAbi,
+  parseEventLogs,
 } from 'viem';
 import { aggregatorV3Abi, escrowAbi } from './abi.ts';
 import { assertAllowedChain, caip2 } from './chains.ts';
@@ -62,6 +63,13 @@ export type SettlementPreview =
   | { status: 'wait'; side: 'entry' | 'exit'; stallProofFrom: bigint }
   | { status: 'unprovable'; side: 'entry' | 'exit'; reason: Extract<ProofResult, { status: 'unprovable' }>['reason'] };
 
+export interface DepositEvent {
+  callId: Hex;
+  buyer: Hex;
+  quoteId: Hex;
+  amount: bigint;
+}
+
 export interface Eip712Domain {
   name: string;
   version: string;
@@ -89,6 +97,11 @@ export interface BaseAdapter extends ChainAdapter {
   approve(amount: bigint): Promise<TxRef>;
   /** Finds both round proofs for a revealed call and previews the outcome. */
   previewSettlement(callId: Hex): Promise<SettlementPreview>;
+  /**
+   * The escrow's Deposited event in a transaction, read from its on-chain receipt. Null if the transaction failed or
+   * emitted no Deposited event from this escrow. The x402 server issues a receipt only from this.
+   */
+  readDeposit(hash: Hex): Promise<DepositEvent | null>;
   feedReader(feed: Hex): FeedReader;
 }
 
@@ -275,6 +288,21 @@ export function createBaseAdapter<chain extends Chain>(options: BaseAdapterOptio
     return domain;
   }
 
+  async function readDeposit(hash: Hex): Promise<DepositEvent | null> {
+    await verifyChain();
+    const receipt = await publicClient.getTransactionReceipt({ hash: requireBytes32(hash, 'hash') });
+    if (receipt.status !== 'success') return null;
+    const ours = receipt.logs.filter((log) => sameAddress(log.address, escrow));
+    const [event] = parseEventLogs({ abi: escrowAbi, logs: ours, eventName: 'Deposited' });
+    if (event === undefined) return null;
+    return {
+      callId: requireBytes32(event.args.callId, 'callId'),
+      buyer: requireAddress(event.args.buyer, 'buyer'),
+      quoteId: requireBytes32(event.args.quoteId, 'quoteId'),
+      amount: event.args.amount,
+    };
+  }
+
   async function previewSettlement(callId: Hex): Promise<SettlementPreview> {
     const view = await getEscrow(callId);
     if (view === null) throw inputError(`call ${callId} does not exist`);
@@ -314,6 +342,7 @@ export function createBaseAdapter<chain extends Chain>(options: BaseAdapterOptio
     getEscrow,
     usdcDomain,
     previewSettlement,
+    readDeposit,
 
     async deposit(callId: Hex, amount: bigint, auth?: DepositAuth): Promise<TxRef> {
       if (auth === undefined) throw inputError('a deposit on Base needs a signed quote (DepositAuth)');
