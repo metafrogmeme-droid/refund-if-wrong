@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_PAYOUT_POLICY,
@@ -12,6 +13,7 @@ import {
   scoreCall,
   type PriceRound,
 } from '../src/index.ts';
+import { RULES_VECTORS_PATH, rulesVectorsFile } from './gen-vectors.ts';
 
 const ref = 1_000n;
 const maxGap = 3_600n;
@@ -123,5 +125,11 @@ describe('payout', () => {
     expect(payout('FLAT', policy)).toBe('seller');
     expect(payout('VOID', policy)).toBe('buyer');
     expect(payout('MISS', policy)).toBe('buyer');
+  });
+});
+
+describe('rules vectors', () => {
+  it('the committed rules vector file (read by the escrow contract tests) is up to date', () => {
+    expect(readFileSync(RULES_VECTORS_PATH, 'utf8')).toBe(rulesVectorsFile());
   });
 });
