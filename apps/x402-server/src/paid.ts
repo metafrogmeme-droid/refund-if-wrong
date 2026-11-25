@@ -1,0 +1,215 @@
+import { AdapterError, type BaseAdapter, type QuoteMessage, quoteTypedData } from '@riw/adapter-base';
+import type { CallTerms, ChainRef, Hex, SignedQuote } from '@riw/core';
+import { recoverTypedDataAddress, verifyTypedData } from 'viem';
+import {
+  type DecodedPayment,
+  type PaymentRequirements,
+  SCHEME,
+  type TermsJson,
+  quoteToJson,
+  termsToJson,
+  typedDataToJson,
+} from './payment.ts';
+
+/**
+ * Signs quotes as the escrow's QUOTE_SIGNER. Injected: this server never loads a key itself. In production it is
+ * wired to a wallet only when Patrick decides how the quote key is held; tests use anvil's dev accounts.
+ */
+export interface QuoteSigner {
+  readonly address: Hex;
+  sign(quote: QuoteMessage): Promise<Hex>;
+}
+
+export type AuthorizationTypedData = Awaited<ReturnType<BaseAdapter['receiveAuthorization']>>;
+
+/** Off-chain signature checks, injectable so unit tests need no key. */
+export interface SignatureChecks {
+  recoverQuoteSigner(chainId: number, escrow: Hex, quote: SignedQuote): Promise<Hex>;
+  verifyBuyer(typedData: AuthorizationTypedData, signature: Hex, buyer: Hex): Promise<boolean>;
+}
+
+/** The real checks (viem): EIP-712 recovery for the quote, EOA signature verification for the buyer. */
+export const viemSignatureChecks: SignatureChecks = {
+  recoverQuoteSigner: (chainId, escrow, quote) =>
+    recoverTypedDataAddress({ ...quoteTypedData(chainId, escrow, quote), signature: quote.signature }),
+  verifyBuyer: (typedData, signature, buyer) => verifyTypedData({ ...typedData, signature, address: buyer }),
+};
+
+/** What the paid flow needs from the Base adapter (with the relayer's wallet). */
+export type PaidAdapter = Pick<
+  BaseAdapter,
+  'chainId' | 'chainIdNumber' | 'escrow' | 'callIdOf' | 'receiveAuthorization' | 'getEscrow' | 'deposit' | 'readDeposit'
+>;
+
+export interface PaidFlowDeps {
+  adapter: PaidAdapter;
+  usdc: Hex;
+  terms: CallTerms;
+  /** How long a quote (and the buyer's authorization) stays valid, in seconds. */
+  quoteTtl: bigint;
+  signer: QuoteSigner;
+  checks?: SignatureChecks;
+  /** The chain's time (latest block): the escrow and the token both check block.timestamp. */
+  now: () => Promise<bigint>;
+  newQuoteId: () => Hex;
+}
+
+export interface Receipt {
+  callId: Hex;
+  buyer: Hex;
+  chain: ChainRef;
+  txHash: Hex;
+  amount: string;
+  terms: TermsJson;
+  status: 'Paid';
+  statusUrl: string;
+}
+
+export type PayResult =
+  | { kind: 'paid'; receipt: Receipt }
+  | { kind: 'invalid'; reason: string }
+  | { kind: 'already_paid'; callId: Hex }
+  | { kind: 'chain_unavailable' }
+  | { kind: 'receipt_mismatch' };
+
+export interface PaidFlow {
+  quote(buyer: Hex): Promise<{ requirements: PaymentRequirements; callId: Hex }>;
+  pay(payment: DecodedPayment): Promise<PayResult>;
+}
+
+const invalid = (reason: string): PayResult => ({ kind: 'invalid', reason });
+const unavailable: PayResult = { kind: 'chain_unavailable' };
+
+/**
+ * The paid part of the x402 flow (docs/PLAN.md section 7), stateless: the server recognises its own quotes by their
+ * signature. A payment is relayed only after every off-chain check passes, and a receipt is issued only after the
+ * Deposited event is read back from the chain.
+ */
+export function createPaidFlow(deps: PaidFlowDeps): PaidFlow {
+  const { adapter } = deps;
+  const checks = deps.checks ?? viemSignatureChecks;
+
+  return {
+    async quote(buyer) {
+      const quoteId = deps.newQuoteId();
+      const expiry = (await deps.now()) + deps.quoteTtl;
+      const message: QuoteMessage = { buyer, quoteId, expiry, terms: deps.terms };
+      const signed: SignedQuote = { ...message, signature: await deps.signer.sign(message) };
+      const callId = adapter.callIdOf(buyer, quoteId);
+      // EIP-3009 needs block.timestamp < validBefore; the escrow needs block.timestamp <= expiry. Same last second.
+      const validBefore = expiry + 1n;
+      const typedData = await adapter.receiveAuthorization(signed, 0n, validBefore);
+      return {
+        callId,
+        requirements: {
+          scheme: SCHEME,
+          network: adapter.chainId,
+          maxAmountRequired: deps.terms.amount.toString(),
+          resource: '/calls/quote',
+          description: 'One sealed call, paid into the escrow in test USDC (testnet demo). Refunded unless it hits.',
+          mimeType: 'application/json',
+          payTo: adapter.escrow,
+          maxTimeoutSeconds: Number(deps.quoteTtl),
+          asset: deps.usdc,
+          extra: {
+            callId,
+            quote: quoteToJson(signed),
+            authorization: {
+              validAfter: '0',
+              validBefore: validBefore.toString(),
+              typedData: typedDataToJson(typedData),
+            },
+          },
+        },
+      };
+    },
+
+    async pay(payment) {
+      if (payment.network !== adapter.chainId) return invalid('wrong_network');
+      const { quote, authorization, signature } = payment;
+      let now: bigint;
+      try {
+        now = await deps.now();
+      } catch {
+        return unavailable;
+      }
+      if (now > quote.expiry) return invalid('quote_expired');
+
+      let signer: Hex;
+      try {
+        signer = await checks.recoverQuoteSigner(adapter.chainIdNumber, adapter.escrow, quote);
+      } catch {
+        return invalid('quote_not_issued_here');
+      }
+      if (signer.toLowerCase() !== deps.signer.address.toLowerCase()) return invalid('quote_not_issued_here');
+
+      const callId = adapter.callIdOf(quote.buyer, quote.quoteId);
+      if (authorization.nonce !== callId) return invalid('nonce_not_call_id');
+      if (!(authorization.validAfter < now && now < authorization.validBefore)) return invalid('authorization_window');
+
+      let typedData: AuthorizationTypedData;
+      try {
+        typedData = await adapter.receiveAuthorization(quote, authorization.validAfter, authorization.validBefore);
+      } catch {
+        return unavailable;
+      }
+      let buyerSigned: boolean;
+      try {
+        buyerSigned = await checks.verifyBuyer(typedData, signature, quote.buyer);
+      } catch {
+        buyerSigned = false;
+      }
+      if (!buyerSigned) return invalid('bad_buyer_signature');
+
+      try {
+        if ((await adapter.getEscrow(callId)) !== null) return { kind: 'already_paid', callId };
+      } catch {
+        return unavailable;
+      }
+
+      let txHash: Hex;
+      try {
+        const tx = await adapter.deposit(callId, quote.terms.amount, {
+          kind: 'eip3009',
+          quote,
+          ...authorization,
+          signature,
+        });
+        txHash = tx.hash as Hex;
+      } catch (error) {
+        if (error instanceof AdapterError && error.kind === 'revert') {
+          const name = error.contractError?.name ?? 'rejected';
+          return name === 'AlreadyExists' ? { kind: 'already_paid', callId } : invalid(name);
+        }
+        return unavailable;
+      }
+
+      let event: Awaited<ReturnType<PaidAdapter['readDeposit']>>;
+      try {
+        event = await adapter.readDeposit(txHash);
+      } catch {
+        return unavailable;
+      }
+      if (
+        event?.callId !== callId ||
+        event.buyer.toLowerCase() !== quote.buyer.toLowerCase() ||
+        event.amount !== quote.terms.amount
+      ) {
+        return { kind: 'receipt_mismatch' };
+      }
+      return {
+        kind: 'paid',
+        receipt: {
+          callId,
+          buyer: quote.buyer,
+          chain: adapter.chainId,
+          txHash,
+          amount: quote.terms.amount.toString(),
+          terms: termsToJson(quote.terms),
+          status: 'Paid',
+          statusUrl: `/calls/${callId}`,
+        },
+      };
+    },
+  };
+}
