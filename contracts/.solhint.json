@@ -10,6 +10,7 @@
     ],
     "no-global-import": "error",
     "not-rely-on-time": "off",
-    "gas-indexed-events": "off"
+    "gas-indexed-events": "off",
+    "gas-strict-inequalities": "off"
   }
 }

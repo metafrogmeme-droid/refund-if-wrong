@@ -3,7 +3,7 @@
 > Hackathon demo on Base Sepolia with test USDC only. Calls are demo outputs, not investment advice or a
 > recommendation to trade. Not available to US persons. Unaudited.
 
-Status: M1 (core) and M2a (escrow skeleton) merged; M2b (quotes, EIP-3009 deposits, pause, invariants) in progress. Nothing deployed. Source of truth: [`CLAUDE_BRIEF.md`](../CLAUDE_BRIEF.md).
+Status: M1 (core), M2a (escrow skeleton) and M2b (quotes, EIP-3009 deposits, pause, invariants) merged; M3 (price settlement against a labelled mock feed) in progress. Nothing deployed. Source of truth: [`CLAUDE_BRIEF.md`](../CLAUDE_BRIEF.md).
 Threat model: [`THREAT_MODEL.md`](THREAT_MODEL.md). Reused-code register: [`PROVENANCE.md`](PROVENANCE.md).
 Open questions are at the end of this file and in the PR #0 description. Where something is undecided, this plan
 gives a **proposal** and the matching open question. Nothing here is a final decision until Patrick answers.
@@ -264,8 +264,11 @@ interface ChainAdapter {
   - Proof of Call found QIE at Shanghai level, so the post-5 Dec QIE/HSK adapters will need their own build profile, or a verified Shanghai-compatible EIP-712 implementation.
 - **Immutables:** `usdc`, `seller`, `quoteSigner`. Not upgradeable: no proxy, no `delegatecall`, no
   `selfdestruct`.
-- **Owner can only:** pause or unpause **new deposits**, `addFeed`, `retireFeed`. No function moves escrowed
-  funds. Refund, settle and withdraw keep working while paused.
+- **Owner can only:** pause or unpause **new deposits**. No function moves escrowed funds. Refund, settle and
+  withdraw keep working while paused.
+- **Feeds (M3):** the allowlist and each feed's price bounds are fixed at deployment. There is no `addFeed` or
+  `retireFeed`, so the owner cannot change which prices decide a call. A broken feed's calls end VOID or unsettled,
+  and both refund.
 - **Deposit paths:**
   - `deposit(quote, quoteSig)`, after the buyer approved the escrow;
   - `depositWithAuthorization(quote, quoteSig, auth)` → `USDC.receiveWithAuthorization(buyer, escrow, amount, ..., nonce = callId)`.
