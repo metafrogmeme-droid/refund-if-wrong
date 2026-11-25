@@ -30,7 +30,9 @@ Any other state or time is reported as `skipped`, with a reason (e.g. `seal_wind
 - **Written atomically and never overwritten.** A call has exactly one salt.
 - **Crash-safe:** if the agent stops after storing an opening but before the seal is sent, the next run seals with the stored opening.
 - **Nothing private is printed.** The feed and direction are never printed before reveal, and the salt is never printed. A test checks the output for them.
-- **Losing the store means the call cannot be revealed,** and the buyer is refunded after `revealBy`. Back it up like any secret, and never commit it.
+- **Losing the store means the call cannot be revealed,** and the buyer is refunded after `revealBy`.
+  - For the demo, Patrick keeps a local backup (decided on 25 Nov 2026). The commands and handling rules are in `docs/DEPLOY.md` step 8.
+  - Never commit the store or a backup of it.
 
 ## Running it
 

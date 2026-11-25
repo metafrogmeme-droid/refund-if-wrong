@@ -347,6 +347,8 @@ always covers open deposits plus credited balances.
 - **Geo-block for the local demo:** fail closed, with no bypass switch. Loopback gets `451` unless a trusted edge header is configured or the database contains the address.
 - **The x402 scheme:** the custom `escrow-3009` scheme with its buyer helper stays. Standard `exact` clients cannot pay it.
 
+**Answered on 25 Nov 2026:** a local backup of the seller agent's opening store, kept by Patrick, is enough for the demo (`DEPLOY.md` step 8).
+
 1. **Repo visibility:** GitHub reports `refund-if-wrong` as **public**. The brief says private, and making it
    public needs Patrick's yes. Is that intended? Nothing has been changed.
 2. **Oracle:** I found no Base Sepolia stock feed from Chainlink (equity feeds are on Base mainnet), and Pyth's
