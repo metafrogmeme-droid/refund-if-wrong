@@ -2,7 +2,7 @@
 
 A stock agent sells sealed tokenized-stock calls per call in test USDC over x402. Payment sits in escrow; if the sealed call misses, the escrow contract refunds the buyer. MVP: Base Sepolia.
 
-**Status:** the chain-agnostic core (`packages/core`, M1) is merged. The escrow contract skeleton (`contracts/`, M2a) is in progress; it has no oracle settlement yet, so every call ends refunded. No apps yet. Nothing is deployed.
+**Status:** the chain-agnostic core (`packages/core`, M1) and the escrow contract skeleton (`contracts/`, M2a) are merged. M2b, which adds seller-signed quotes, gasless test-USDC deposits and a pause for new deposits, is in progress. There is no oracle settlement yet, so every call ends refunded. No apps yet. Nothing is deployed.
 
 > Hackathon demo on Base Sepolia with test USDC only. Calls are demo outputs, not investment advice or a recommendation to trade. Not available to US persons. Unaudited.
 

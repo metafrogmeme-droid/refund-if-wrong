@@ -41,15 +41,15 @@ is added. Exact resolved versions, transitive ones included, are in `pnpm-lock.y
 | `prettier` | 3.9.10 | MIT | dev: formatting check | M1 |
 | `vitest`, `@vitest/coverage-v8` | 5.1.0 | MIT | dev: unit tests and coverage | M1 |
 | `@types/node` | 22.20.5 | MIT | dev: Node types for tests | M1 |
-| `@openzeppelin/contracts` | 5.6.1 | MIT | escrow contract: `IERC20`, `SafeERC20`, `ReentrancyGuard`, `SafeCast`; test mocks use `ERC20` | M2a |
+| `@openzeppelin/contracts` | 5.6.1 | MIT | escrow contract: `IERC20`, `SafeERC20`, `ReentrancyGuard`, `SafeCast` (M2a); `EIP712`, `ECDSA`, `Ownable2Step`, `Pausable` (M2b); test mocks use `ERC20`, `EIP712`, `ECDSA` | M2a, M2b |
 | `solhint` | 6.2.5 | MIT | dev: Solidity lint | M2a |
 | `forge-std` (git submodule `contracts/lib/forge-std`) | v1.17.0, commit `f3dae6e` | MIT or Apache-2.0 | dev: forge test helpers | M2a |
 | Foundry (`forge`, tool only) | v1.9.0 (commit `6056c58`); CI uses `foundry-rs/foundry-toolchain` v1.9.2 pinned by SHA | MIT or Apache-2.0 | build, test, coverage, fmt | M2a |
 
 Planned later: Hono (M5), React and Vite (M7).
 
-M2a's escrow contract (`contracts/src/RefundIfWrongEscrow.sol`) and its tests were written from scratch in this repository.
-- The private `proof-of-call` repo was not opened while M2a was built (instruction of 24 Nov). Claw Checkout and ARB were not read at all.
+The escrow contract (`contracts/src/RefundIfWrongEscrow.sol`, M2a and M2b), its interface `IERC3009.sol`, its tests and the test-only EIP-3009 mock token were written from scratch in this repository. The mock follows the public EIP-3009 specification.
+- The private `proof-of-call` repo was not opened while M2a and M2b were built (instruction of 24 Nov). Claw Checkout and ARB were not read at all.
 - Two things in M2a trace back to the plan-mode reading of `proof-of-call` on 23 Nov (`docs/PLAN.md` §3.1):
   - the seal commitment layout (`commitmentOf`), which is the public format this project is meant to be compatible with;
   - the `forge fmt` style settings in `contracts/foundry.toml`, which match that repository's.
