@@ -1,5 +1,7 @@
 import { type ChainRef, DISCLAIMER, type EscrowView, type Hex, NO_US_NOTICE, requireAddress } from '@riw/core';
-import { Hono } from 'hono';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { GeoInput, GeoResult } from './geo/resolve.ts';
 import { isBlocked } from './geo/resolve.ts';
@@ -11,6 +13,7 @@ import {
   decodePayment,
   encodePaymentResponse,
 } from './payment.ts';
+import { CONTENT_SECURITY_POLICY, attestationPage, blockedPage } from './pages.ts';
 import { statusBody } from './status.ts';
 
 /** The attestation a buyer must send before any paid call (docs/PLAN.md section 8). */
@@ -26,6 +29,8 @@ export interface AppDeps {
   chain: ChainRef;
   /** Quotes and relayed payments. Absent (the default): this server holds no key, and quotes answer 503. */
   paid?: PaidFlow;
+  /** The buyer page (apps/web: index.html, style.css and the compiled dist/*.js), served behind the same gate. */
+  webDir?: string;
 }
 
 /** What @hono/node-server puts in c.env. Only the socket's peer address is read. */
@@ -46,6 +51,13 @@ function parseQuoteRequest(text: string): Hex {
 }
 const attestation = { header: ATTESTATION_HEADER, value: ATTESTATION_TEXT } as const;
 
+/** Browsers ask for HTML; API clients (and requests without an Accept header) get JSON. */
+function wantsHtml(accept: string | undefined): boolean {
+  return (accept ?? '').includes('text/html');
+}
+
+const SCRIPT = /^[a-z][a-z0-9-]*\.js$/;
+
 function remoteAddress(env: Bindings | undefined): string | undefined {
   // env is undefined when the app is called without the node adapter; that must fail closed, not throw.
   return env?.incoming?.socket?.remoteAddress;
@@ -62,6 +74,11 @@ export function createApp(deps: AppDeps): Hono<{ Bindings: Bindings }> {
     await next();
     c.header('x-notice', NO_US_NOTICE);
     c.header('x-disclaimer', DISCLAIMER);
+    c.header('x-content-type-options', 'nosniff');
+    c.header('referrer-policy', 'no-referrer');
+    if ((c.res.headers.get('content-type') ?? '').includes('text/html')) {
+      c.header('content-security-policy', CONTENT_SECURITY_POLICY);
+    }
   });
 
   app.use('*', async (c, next) => {
@@ -69,8 +86,16 @@ export function createApp(deps: AppDeps): Hono<{ Bindings: Bindings }> {
       headers: c.req.raw.headers,
       remoteAddress: remoteAddress(c.env),
     });
-    if (geo.country === null) return c.json({ error: 'location_unverified', ...notice }, 451);
-    if (isBlocked(geo.country)) return c.json({ error: 'unavailable_in_region', ...notice }, 451);
+    if (geo.country === null) {
+      return wantsHtml(c.req.header('accept'))
+        ? c.html(blockedPage('location'), 451)
+        : c.json({ error: 'location_unverified', ...notice }, 451);
+    }
+    if (isBlocked(geo.country)) {
+      return wantsHtml(c.req.header('accept'))
+        ? c.html(blockedPage('region'), 451)
+        : c.json({ error: 'unavailable_in_region', ...notice }, 451);
+    }
     await next();
     return undefined;
   });
@@ -80,12 +105,35 @@ export function createApp(deps: AppDeps): Hono<{ Bindings: Bindings }> {
 
   app.get('/notice', (c) => c.json({ ...notice, attestation }));
 
+  const webDir = deps.webDir;
+  if (webDir !== undefined) {
+    const serve = async (c: Context, path: string, type: string) => {
+      let body: string;
+      try {
+        body = await readFile(path, 'utf8');
+      } catch {
+        return c.json({ error: 'not_found' }, 404);
+      }
+      return c.body(body, 200, { 'content-type': type });
+    };
+    app.get('/', (c) => serve(c, join(webDir, 'index.html'), 'text/html; charset=utf-8'));
+    // Only the stylesheet and compiled scripts by plain names: nothing else in the directory is reachable.
+    app.get('/app/:file', (c) => {
+      const file = c.req.param('file');
+      if (file === 'style.css') return serve(c, join(webDir, 'style.css'), 'text/css; charset=utf-8');
+      if (SCRIPT.test(file)) return serve(c, join(webDir, 'dist', file), 'text/javascript; charset=utf-8');
+      return c.json({ error: 'not_found' }, 404);
+    });
+  }
+
   app.post(
     '/calls/quote',
     async (c, next) => {
       const given = (c.req.header(ATTESTATION_HEADER) ?? '').trim().toLowerCase();
       if (given !== ATTESTATION_TEXT.toLowerCase()) {
-        return c.json({ error: 'attestation_required', ...notice, attestation }, 403);
+        return wantsHtml(c.req.header('accept'))
+          ? c.html(attestationPage(), 403)
+          : c.json({ error: 'attestation_required', ...notice, attestation }, 403);
       }
       await next();
       return undefined;

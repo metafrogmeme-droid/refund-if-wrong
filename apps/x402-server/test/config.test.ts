@@ -49,6 +49,7 @@ describe('loadConfig', () => {
         HOST: '0.0.0.0',
         PORT: '0',
         RPC_URL: 'http://127.0.0.1:9545',
+        WEB_DIR: 'apps/web',
       },
       readText,
     );
@@ -57,6 +58,7 @@ describe('loadConfig', () => {
       port: 0,
       geo: { edgeHeader: 'cf-ipcountry', trustedProxies: 1 },
       rpcUrl: 'http://127.0.0.1:9545',
+      webDir: 'apps/web',
     });
   });
 

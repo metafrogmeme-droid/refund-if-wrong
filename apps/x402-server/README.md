@@ -82,6 +82,19 @@ The parser is strict. Any malformed, unsorted or overlapping line stops the serv
 
 Before reveal it carries nothing that could give the call away (threat model T7). The server never holds the opening.
 
+## Pages and headers for browsers (M7)
+
+- **HTML instead of JSON for browsers.** A request that accepts `text/html` gets an HTML page for `451` (blocked region, or a location that could not be verified) and for `403` (attestation missing).
+  - The page carries the no-US notice, the verbatim disclaimer and the DB-IP credit, and nothing from the request.
+  - API clients keep getting JSON.
+- **`WEB_DIR` serves the buyer page** behind the same geo gate:
+  - `index.html` at `/`;
+  - `style.css` and the compiled `dist/*.js` (plain file names only) under `/app/`.
+  - Nothing else in that directory is reachable.
+- **Headers:**
+  - every response: `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`;
+  - HTML responses: a strict `Content-Security-Policy` (no inline scripts or styles, nothing from other origins, no framing).
+
 ## Running it
 
 Environment variables only; none of them is a key.
@@ -94,6 +107,7 @@ Environment variables only; none of them is a key.
 | `TRUST_PROXY` | `0` | trusted reverse proxies in front (0 to 5) |
 | `RPC_URL` | Base Sepolia: `https://sepolia.base.org` (public, no key); local: `http://127.0.0.1:8545` | |
 | `HOST` / `PORT` | `127.0.0.1` / `8402` | |
+| `WEB_DIR` | unset | the buyer page (`apps/web`, after `pnpm build:web`): served at `/` and `/app/*` behind the same gate |
 
 At least one country source is required, or the server refuses to start.
 
