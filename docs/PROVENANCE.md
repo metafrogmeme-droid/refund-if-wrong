@@ -22,8 +22,8 @@ As of M1, **no code has been copied** into this repository. The rows below are p
 | Planned use | Source | Commit | Licence | Status |
 |---|---|---|---|---|
 | Seal commitment layout (seal format v1) | `metafrogmeme-droid/proof-of-call` commitment layout (`abi.encode(chainid, contract, publisher, callId, feed, direction, salt)`) | `f8dddcb` | MIT | **not copied.** M1 wrote `packages/core/src/seal.ts` from scratch to the same byte layout, so a seal checks with Proof of Call's `computeCommitment`. Byte-identity is tested against viem's ABI encoder, not against Proof of Call code. Copying actual files still needs Patrick's OK (open question 12) |
-| Oracle round proofs, stall proofs, bad-data checks | `metafrogmeme-droid/proof-of-call` `src/ProofOfCall.sol` | `f8dddcb` | MIT | planned (M3) |
-| Mock price feed | `metafrogmeme-droid/proof-of-call` `src/mocks/MockAggregatorV3.sol`, `src/interfaces/IAggregatorV3.sol` | `f8dddcb` | MIT | planned (M3) |
+| Oracle round proofs, stall proofs, bad-data checks | `metafrogmeme-droid/proof-of-call` `src/ProofOfCall.sol` | `f8dddcb` | MIT | **not copied.** M3 wrote `settle` and its helpers from scratch, following the public description in `docs/PLAN.md` §3.1 and the rules in `packages/core/src/rules.ts` |
+| Mock price feed | `metafrogmeme-droid/proof-of-call` `src/mocks/MockAggregatorV3.sol`, `src/interfaces/IAggregatorV3.sol` | `f8dddcb` | MIT | **not copied.** M3 wrote `MockPriceFeed.sol` from scratch. `IAggregatorV3.sol` is Chainlink's public AggregatorV3 read interface, written out from its documented signatures |
 | x402 paywall and USDC payment code | x402 Agent Paywall Kit (repo to be confirmed) and `metafrogmeme-droid/claw-checkout` | to be confirmed | to be confirmed | planned (M5); open question 6 |
 | Allowlist / cap checks on the seller payout | `metafrogmeme-droid/ARB` (Claw Guard EVM contracts) | `c653141` | to be confirmed | optional; open question 7 |
 
@@ -48,8 +48,9 @@ is added. Exact resolved versions, transitive ones included, are in `pnpm-lock.y
 
 Planned later: Hono (M5), React and Vite (M7).
 
-The escrow contract (`contracts/src/RefundIfWrongEscrow.sol`, M2a and M2b), its interface `IERC3009.sol`, its tests and the test-only EIP-3009 mock token were written from scratch in this repository. The mock follows the public EIP-3009 specification.
-- The private `proof-of-call` repo was not opened while M2a and M2b were built (instruction of 24 Nov). Claw Checkout and ARB were not read at all.
+The escrow contract (`contracts/src/RefundIfWrongEscrow.sol`, M2a, M2b and M3) was written from scratch in this repository, along with its interfaces `IERC3009.sol` and `IAggregatorV3.sol`, `MockPriceFeed.sol`, its tests and the test-only token and feed mocks. The EIP-3009 mock follows the public EIP-3009 specification.
+- The private `proof-of-call` repo was not opened while M2a, M2b and M3 were built (instruction of 24 Nov). Claw Checkout and ARB were not read at all.
+- M3's round-proof approach (first round at or after the reference time, proven with its predecessor; stall proof; malformed proofs revert) follows the description in `docs/PLAN.md` §3.1, which records the 23 Nov plan-mode reading. No code from that repository was copied.
 - Two things in M2a trace back to the plan-mode reading of `proof-of-call` on 23 Nov (`docs/PLAN.md` §3.1):
   - the seal commitment layout (`commitmentOf`), which is the public format this project is meant to be compatible with;
   - the `forge fmt` style settings in `contracts/foundry.toml`, which match that repository's.
