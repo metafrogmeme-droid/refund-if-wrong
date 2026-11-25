@@ -1,6 +1,7 @@
 name: CI
 
-# Format, lint, strict typecheck and unit tests with enforced coverage on every push and pull request.
+# Format, lint, strict typecheck, unit tests with enforced coverage, contract tests and the Base adapter against a
+# local anvil chain, on every push and pull request.
 # No paid services, no secrets. Actions are pinned by commit SHA; tool versions come from package.json and the lockfile.
 
 on:
@@ -98,3 +99,40 @@ jobs:
         run: |
           forge coverage --report summary --report lcov
           node scripts/check-coverage.mjs lcov.info 90
+
+  adapter:
+    name: Base adapter (anvil integration tests + coverage)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout (with the pinned forge-std submodule)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Set up pnpm (version from package.json packageManager)
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: pnpm
+
+      - name: Install (frozen lockfile; dependency build scripts stay blocked)
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Foundry (pinned; anvil is the local test chain)
+        uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.9.0
+
+      - name: forge build (artifacts for the deploy script and the ABI check)
+        working-directory: contracts
+        run: forge build
+
+      # A local anvil chain only (chain id 31337), deployed by contracts/script/Deploy.s.sol with anvil's unlocked
+      # dev accounts. No RPC endpoints, no keys, no testnet or mainnet transactions.
+      - name: Adapter tests against anvil (fails below 90% lines in packages/adapter-base/src)
+        run: pnpm test:anvil
