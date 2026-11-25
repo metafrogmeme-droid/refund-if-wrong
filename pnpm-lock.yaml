@@ -51,6 +51,18 @@ importers:
         specifier: 2.57.17
         version: 2.57.17(typescript@6.0.3)
 
+  apps/web:
+    devDependencies:
+      '@riw/adapter-base':
+        specifier: workspace:*
+        version: link:../../packages/adapter-base
+      '@riw/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      viem:
+        specifier: 2.57.17
+        version: 2.57.17(typescript@6.0.3)
+
   apps/x402-server:
     dependencies:
       '@hono/node-server':
