@@ -1,0 +1,59 @@
+{
+  "description": "EIP-712 quote digests (EVM only): domain RefundIfWrongEscrow / 1, primary type Quote(address buyer,bytes32 quoteId,uint64 expiry,Terms terms) with Terms(uint128 amount,uint32 horizon,uint32 sealWindow,uint32 maxGap,uint32 revealWindow,uint32 settleWindow,uint16 flatBandBps). Computed with viem hashTypedData by packages/core/test/gen-vectors.ts; the escrow contract tests check quoteDigest against them. Test data only, no keys.",
+  "domain": {
+    "name": "RefundIfWrongEscrow",
+    "version": "1",
+    "chainId": "84532",
+    "verifyingContract": "0xb2f6c94b83cd4e92576296c954b47d17075b614a"
+  },
+  "vectors": [
+    {
+      "name": "default-terms",
+      "buyer": "0x375f208d6d43c80e3ff168ebcb9b937230fb4e7d",
+      "quoteId": "0x387fcbcf426a41d18b5ac270692ea7aa4c5c944d8d4fed698115a325204cbccc",
+      "expiry": "2000000000",
+      "terms": {
+        "amount": "1000000",
+        "horizon": "1800",
+        "sealWindow": "600",
+        "maxGap": "3600",
+        "revealWindow": "3600",
+        "settleWindow": "86400",
+        "flatBandBps": "10"
+      },
+      "digest": "0x33e23281fde4fcdcdbe4cd1ed26090cf7db296fcc9bcc211568df3c94a197535"
+    },
+    {
+      "name": "min-bounds",
+      "buyer": "0x2341d17b184d122db02a776ac8226101aee94325",
+      "quoteId": "0x04cc81e2b22d97ea1a70317e2ec1dd338dbd639ebf496155ae96d2ca0a1e999d",
+      "expiry": "1",
+      "terms": {
+        "amount": "10000",
+        "horizon": "300",
+        "sealWindow": "60",
+        "maxGap": "60",
+        "revealWindow": "60",
+        "settleWindow": "3600",
+        "flatBandBps": "0"
+      },
+      "digest": "0xeaff9f8577c419399df197983df124952ed5baaa374d76a0be1aaeb3f4e33a61"
+    },
+    {
+      "name": "max-bounds",
+      "buyer": "0x571fbb22fa1b7297f082fc30674a867b6abaddec",
+      "quoteId": "0x17e1411b2442a568ba427ed9a1eca6ff3af189ee6ff38d8fd0e05738d936f67c",
+      "expiry": "18446744073709551615",
+      "terms": {
+        "amount": "100000000",
+        "horizon": "2592000",
+        "sealWindow": "86400",
+        "maxGap": "604800",
+        "revealWindow": "2592000",
+        "settleWindow": "2592000",
+        "flatBandBps": "1000"
+      },
+      "digest": "0xbec063baf088fd7de582fbbc470db55e9ee4ff979efd3891e329e38e8b72b84d"
+    }
+  ]
+}
