@@ -73,8 +73,13 @@ disclosed demo limitation (threat model T3). The pusher key is separate from the
 
 - Base Sepolia USDC (Circle, test token): `0x036CbD53842c5426634e7929541eC2318f3dCF7e`, a FiatToken proxy.
   EIP-712 domain name "USDC", version "2". It supports EIP-3009 (`transferWithAuthorization`,
-  `receiveWithAuthorization`). Test funds come from Circle's free faucet. To check before M2b: the exact
-  `receiveWithAuthorization` behaviour on this proxy (payee must be `msg.sender`).
+  `receiveWithAuthorization`). Test funds come from Circle's free faucet.
+  - **Confirmed with read-only calls on 25 Nov 2026 (block 63430788):** `name()` "USDC", `version()` "2", 6 decimals;
+    `DOMAIN_SEPARATOR` and `RECEIVE_WITH_AUTHORIZATION_TYPEHASH` match what the Base adapter computes. The token has
+    no EIP-5267 `eip712Domain()`, so the adapter reads `name()` and `version()`. Values and commands: `DEPLOY.md`
+    step 0.
+  - That `receiveWithAuthorization` requires the payee to be `msg.sender` is FiatToken v2 behaviour and cannot be
+    seen with a read-only call. The escrow always calls it with itself as the payee.
 - The standard x402 `exact` scheme on Base Sepolia settles through `transferWithAuthorization` to a `payTo`
   address. Funds sent that way reach the escrow without saying which call they pay for, and a front-runner could
   submit the authorization so the escrow never books it. So we use an **escrow variant** of the x402 flow,
@@ -363,6 +368,8 @@ always covers open deposits plus credited balances.
     so nothing suggests a link to an issuer (rules 6.7)?
 14. **Keys and deploys:** who generates and holds the Base Sepolia test keys (seller, quote signer, feed pusher,
     relayer) and runs the deploys? Proposal: Patrick, locally, with separate keys.
+    **Answered 25 Nov 2026:** four separate local keystores (deployer/owner, seller, quote signer, price pusher);
+    Patrick runs the deploy himself. Sourcify verification runs only together with a deploy Patrick OKs.
 15. **Branches:**
     - May later milestones use their own branches (`humanoid-traders/m1-core`, `humanoid-traders/m2-escrow`,
       and so on) as stacked draft PRs?

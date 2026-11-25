@@ -12,8 +12,10 @@ export const LOCAL_CHAIN_ID = 31337;
 export const ALLOWED_CHAIN_IDS: readonly number[] = Object.freeze([BASE_SEPOLIA_CHAIN_ID, LOCAL_CHAIN_ID]);
 
 /**
- * Circle's test USDC on Base Sepolia (a FiatToken proxy with EIP-3009). EIP-712 domain "USDC" / "2" (docs/PLAN.md
- * section 3.3). The adapter checks the domain against the token's DOMAIN_SEPARATOR before building an authorization.
+ * Circle's test USDC on Base Sepolia (a FiatToken proxy with EIP-3009). EIP-712 domain "USDC" / "2", confirmed with
+ * read-only calls on 25 Nov 2026 at block 63430788: its DOMAIN_SEPARATOR and RECEIVE_WITH_AUTHORIZATION_TYPEHASH match
+ * this adapter (docs/DEPLOY.md step 0; pinned in test/typedData.test.ts). The adapter still checks the domain against
+ * the token's DOMAIN_SEPARATOR at runtime, before building an authorization.
  */
 export const BASE_SEPOLIA_USDC: Hex = '0x036cbd53842c5426634e7929541ec2318f3dcf7e';
 export const BASE_SEPOLIA_USDC_DOMAIN = Object.freeze({ name: 'USDC', version: '2' });

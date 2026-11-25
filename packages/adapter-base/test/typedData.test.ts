@@ -1,9 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { DEFAULT_TERMS, type CallTerms, type Hex } from '@riw/core';
-import { concat, encodeAbiParameters, hashTypedData, keccak256, toBytes } from 'viem';
+import { concat, domainSeparator, encodeAbiParameters, hashTypedData, keccak256, toBytes } from 'viem';
 import { describe, expect, it } from 'vitest';
-import { BASE_SEPOLIA_USDC } from '../src/chains.ts';
-import { quoteDigest, quoteTypedData, receiveAuthorizationTypedData, splitSignature } from '../src/typedData.ts';
+import { BASE_SEPOLIA_USDC, BASE_SEPOLIA_USDC_DOMAIN } from '../src/chains.ts';
+import {
+  RECEIVE_WITH_AUTHORIZATION_TYPES,
+  quoteDigest,
+  quoteTypedData,
+  receiveAuthorizationTypedData,
+  splitSignature,
+} from '../src/typedData.ts';
 
 const QUOTE_ID: Hex = `0x${'11'.repeat(32)}`;
 const NONCE: Hex = `0x${'42'.repeat(32)}`;
@@ -115,6 +121,28 @@ describe('EIP-3009 receiveWithAuthorization typed data', () => {
     );
     const expected = keccak256(concat(['0x1901', domainSeparator, structHash]));
     expect(hashTypedData(receiveAuthorizationTypedData(m))).toBe(expected);
+  });
+});
+
+describe('Base Sepolia test USDC, as recorded from the chain', () => {
+  // Read with eth_call only, on 25 Nov 2026 at block 63430788 (docs/DEPLOY.md, step 0). Nothing was signed or sent.
+  const RECORDED_DOMAIN_SEPARATOR = '0x71f17a3b2ff373b803d70a5a07c046c1a2bc8e89c09ef722fcb047abe94c9818';
+  const RECORDED_RECEIVE_TYPEHASH = '0xd099cc98ef71107a616c4f0f941f04c322d8e254fe26b3c6668db87aae413de8';
+
+  it('the adapter builds the domain whose separator the token reports', () => {
+    const domain = {
+      name: BASE_SEPOLIA_USDC_DOMAIN.name,
+      version: BASE_SEPOLIA_USDC_DOMAIN.version,
+      chainId: 84532,
+      verifyingContract: BASE_SEPOLIA_USDC,
+    };
+    expect(domainSeparator({ domain })).toBe(RECORDED_DOMAIN_SEPARATOR);
+  });
+
+  it("the adapter's ReceiveWithAuthorization type hashes to the token's type hash", () => {
+    const fields = RECEIVE_WITH_AUTHORIZATION_TYPES.ReceiveWithAuthorization;
+    const encoded = `ReceiveWithAuthorization(${fields.map((f) => `${f.type} ${f.name}`).join(',')})`;
+    expect(keccak256(toBytes(encoded))).toBe(RECORDED_RECEIVE_TYPEHASH);
   });
 });
 

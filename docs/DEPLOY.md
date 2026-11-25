@@ -52,9 +52,45 @@
    pnpm test:anvil
    ```
 
+## 0. Check the test USDC (read-only)
+
+Before any deploy, read the token's EIP-712 domain. These are `eth_call` reads only: nothing is signed or sent, and no key is needed.
+
+```bash
+cast call 0x036CbD53842c5426634e7929541eC2318f3dCF7e "name()(string)" --rpc-url https://sepolia.base.org
+```
+
+```bash
+cast call 0x036CbD53842c5426634e7929541eC2318f3dCF7e "version()(string)" --rpc-url https://sepolia.base.org
+```
+
+```bash
+cast call 0x036CbD53842c5426634e7929541eC2318f3dCF7e "DOMAIN_SEPARATOR()(bytes32)" --rpc-url https://sepolia.base.org
+```
+
+```bash
+cast call 0x036CbD53842c5426634e7929541eC2318f3dCF7e "RECEIVE_WITH_AUTHORIZATION_TYPEHASH()(bytes32)" --rpc-url https://sepolia.base.org
+```
+
+**Recorded on 25 Nov 2026 at block 63430788:**
+
+| Read | Value |
+|---|---|
+| `name()` | `USDC` |
+| `version()` | `2` |
+| `decimals()` | `6` |
+| `DOMAIN_SEPARATOR()` | `0x71f17a3b2ff373b803d70a5a07c046c1a2bc8e89c09ef722fcb047abe94c9818` |
+| `RECEIVE_WITH_AUTHORIZATION_TYPEHASH()` | `0xd099cc98ef71107a616c4f0f941f04c322d8e254fe26b3c6668db87aae413de8` |
+| `eip712Domain()` | reverts: FiatToken v2 has no EIP-5267, so the adapter reads `name()` and `version()` |
+
+- The domain separator recomputed with the adapter's code from `USDC`, `2`, chain 84532 and the token address equals the value above.
+- The type hash of the adapter's `ReceiveWithAuthorization` type equals the value above too.
+- `packages/adapter-base/test/typedData.test.ts` pins both values, so CI fails if the adapter's encoding ever drifts.
+- **If a value differs when you run this again, stop: do not deploy.** The adapter would refuse to build payment authorizations anyway.
+
 ## 1. Keys: local only
 
-Use **four separate accounts**: deployer, seller, quote signer and feed pusher. The x402 relayer is a fifth, needed from M5.
+Use **four separate accounts**: deployer (also the owner), seller, quote signer and feed pusher. The x402 relayer is a fifth, needed from M5. (Decided 25 Nov 2026; Patrick runs the deploy himself.)
 
 - **Only the deployer signs in this runbook.** The others appear only as addresses.
 - **Keep every key in Foundry's encrypted keystore** (`~/.foundry/keystores`), outside the repo.
@@ -109,13 +145,13 @@ forge script script/Deploy.s.sol:Deploy --rpc-url https://sepolia.base.org --acc
 
 ## 5. Deploy
 
-The same command with `--broadcast`. Foundry asks for the keystore password:
+Only once Patrick has OKed this deploy. The same command with `--broadcast`, plus source verification on Sourcify (needs no API key). Foundry asks for the keystore password:
 
 ```bash
-forge script script/Deploy.s.sol:Deploy --rpc-url https://sepolia.base.org --account deployer --sender 0xYourDeployerAddress --broadcast
+forge script script/Deploy.s.sol:Deploy --rpc-url https://sepolia.base.org --account deployer --sender 0xYourDeployerAddress --broadcast --verify --verifier sourcify
 ```
 
-Optional source verification on Sourcify, which needs no API key: add `--verify --verifier sourcify`. The demo does not need it.
+Sourcify verification (decided 25 Nov 2026) runs only as part of this OKed deploy, never on its own. If verification fails, the deployment still stands; record the addresses anyway and note the failure.
 
 ## 6. Record the deployment
 
