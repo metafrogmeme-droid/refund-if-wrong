@@ -1,21 +1,49 @@
 import { readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { serve } from '@hono/node-server';
-import { LOCAL_CHAIN_ID, caip2, createBaseAdapter } from '@riw/adapter-base';
-import { createPublicClient, http } from 'viem';
+import { LOCAL_CHAIN_ID, caip2, createBaseAdapter, escrowAbi, quoteTypedData } from '@riw/adapter-base';
+import { DEFAULT_TERMS, type Hex, randomSalt } from '@riw/core';
+import { type Account, type Chain, type Transport, type WalletClient, createPublicClient, http } from 'viem';
 import { baseSepolia, foundry } from 'viem/chains';
 import { createApp } from './app.ts';
 import type { ServerConfig } from './config.ts';
 import { parseCountryCsv } from './geo/dbip.ts';
 import { createCountryResolver } from './geo/resolve.ts';
+import { type PaidFlow, type QuoteSigner, createPaidFlow } from './paid.ts';
 
 export interface RunningServer {
   url: string;
   close(): Promise<void>;
 }
 
-/** Starts the HTTP server. The chain client is read-only: this server holds no wallet and no key. */
-export async function startServer(config: ServerConfig): Promise<RunningServer> {
+/**
+ * What the paid flow needs. The server never creates these itself: whoever starts it decides how the keys are held.
+ * `pnpm start` passes none, so the running server holds no key and quotes answer 503.
+ */
+export interface ServerWallets {
+  /** Signs quotes; must be the escrow's QUOTE_SIGNER (checked at startup). */
+  quoteSigner: QuoteSigner;
+  /** Sends the relayed deposits and pays their gas. */
+  relayer: WalletClient<Transport, Chain, Account>;
+}
+
+/** Quote seconds: a quote and the buyer's authorization stay valid this long. */
+export const QUOTE_TTL = 300n;
+
+/** A QuoteSigner backed by a viem wallet client (in tests: an anvil dev account; anvil signs, no key involved). */
+export function quoteSignerFromWallet(
+  wallet: WalletClient<Transport, Chain, Account>,
+  chainId: number,
+  escrow: Hex,
+): QuoteSigner {
+  return {
+    address: wallet.account.address,
+    sign: (quote) => wallet.signTypedData({ account: wallet.account, ...quoteTypedData(chainId, escrow, quote) }),
+  };
+}
+
+/** Starts the HTTP server. Without `wallets`, the chain client is read-only and the server holds no key. */
+export async function startServer(config: ServerConfig, wallets?: ServerWallets): Promise<RunningServer> {
   const db = config.geo.dbPath === undefined ? undefined : parseCountryCsv(readFileSync(config.geo.dbPath, 'utf8'));
   const resolveCountry = createCountryResolver({
     ...(config.geo.edgeHeader === undefined ? {} : { edgeHeader: config.geo.edgeHeader }),
@@ -23,10 +51,41 @@ export async function startServer(config: ServerConfig): Promise<RunningServer> 
     trustedProxies: config.geo.trustedProxies,
   });
 
-  const chain = config.deployment.chainId === LOCAL_CHAIN_ID ? foundry : baseSepolia;
+  const chain: Chain = config.deployment.chainId === LOCAL_CHAIN_ID ? foundry : baseSepolia;
+  const escrow = config.deployment.escrow;
   const publicClient = createPublicClient({ chain, transport: http(config.rpcUrl) });
-  const adapter = createBaseAdapter({ publicClient, escrow: config.deployment.escrow });
-  const app = createApp({ resolveCountry, status: adapter, chain: caip2(chain.id) });
+  const adapter = createBaseAdapter({
+    publicClient,
+    escrow,
+    ...(wallets === undefined ? {} : { walletClient: wallets.relayer }),
+  });
+
+  let paid: PaidFlow | undefined;
+  if (wallets !== undefined) {
+    const [quoteSigner, usdc] = await Promise.all([
+      publicClient.readContract({ address: escrow, abi: escrowAbi, functionName: 'QUOTE_SIGNER' }),
+      publicClient.readContract({ address: escrow, abi: escrowAbi, functionName: 'USDC' }),
+    ]);
+    if (quoteSigner.toLowerCase() !== wallets.quoteSigner.address.toLowerCase()) {
+      throw new Error("the quote signer is not the escrow's QUOTE_SIGNER: its quotes would be rejected");
+    }
+    paid = createPaidFlow({
+      adapter,
+      usdc: usdc.toLowerCase() as Hex,
+      terms: DEFAULT_TERMS,
+      quoteTtl: QUOTE_TTL,
+      signer: wallets.quoteSigner,
+      now: async () => (await publicClient.getBlock({ blockTag: 'latest' })).timestamp,
+      newQuoteId: randomSalt,
+    });
+  }
+
+  const app = createApp({
+    resolveCountry,
+    status: adapter,
+    chain: caip2(chain.id),
+    ...(paid === undefined ? {} : { paid }),
+  });
 
   const server = await new Promise<ReturnType<typeof serve>>((resolve) => {
     const s = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, () => {

@@ -102,13 +102,13 @@ describe('attestation before any paid call', () => {
     expect(res.status).toBe(403);
   });
 
-  it('non-US with the attestation passes both gates (quotes themselves arrive in M5b: 501)', async () => {
+  it('non-US with the attestation passes both gates (this app has no quote signer: 503)', async () => {
     const res = await call(makeApp(), '/calls/quote', DE, {
       method: 'POST',
       headers: { [ATTESTATION_HEADER]: `  ${ATTESTATION_TEXT.toLowerCase()}  ` },
     });
-    expect(res.status).toBe(501);
-    expect(await json(res)).toMatchObject({ error: 'not_implemented' });
+    expect(res.status).toBe(503);
+    expect(await json(res)).toMatchObject({ error: 'quotes_disabled' });
   });
 });
 

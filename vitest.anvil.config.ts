@@ -1,10 +1,11 @@
 import { defineConfig } from 'vitest/config';
 
-// The Base adapter's tests: unit tests plus the anvil integration tests, which start a local anvil chain and deploy
-// with contracts/script/Deploy.s.sol. Needs Foundry and `forge build` in contracts/. Run with `pnpm test:anvil`.
+// The Base adapter's tests (unit and anvil integration) and the x402 server's paid flow end to end. The anvil tests
+// start a local anvil chain and deploy with contracts/script/Deploy.s.sol. Needs Foundry and `forge build` in
+// contracts/. Run with `pnpm test:anvil`.
 export default defineConfig({
   test: {
-    include: ['packages/adapter-base/test/**/*.test.ts'],
+    include: ['packages/adapter-base/test/**/*.test.ts', 'apps/x402-server/test/anvil/**/*.test.ts'],
     globalSetup: ['packages/adapter-base/test/anvil/globalSetup.ts'],
     // One chain for all files: time travel and snapshots must not interleave.
     fileParallelism: false,

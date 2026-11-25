@@ -1,7 +1,16 @@
-import { type ChainRef, DISCLAIMER, type EscrowView, type Hex, NO_US_NOTICE } from '@riw/core';
+import { type ChainRef, DISCLAIMER, type EscrowView, type Hex, NO_US_NOTICE, requireAddress } from '@riw/core';
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import type { GeoInput, GeoResult } from './geo/resolve.ts';
 import { isBlocked } from './geo/resolve.ts';
+import type { PaidFlow, PayResult } from './paid.ts';
+import {
+  PAYMENT_HEADER,
+  PAYMENT_RESPONSE_HEADER,
+  X402_VERSION,
+  decodePayment,
+  encodePaymentResponse,
+} from './payment.ts';
 import { statusBody } from './status.ts';
 
 /** The attestation a buyer must send before any paid call (docs/PLAN.md section 8). */
@@ -15,6 +24,8 @@ export interface AppDeps {
   /** Read-only chain access for the status API (the Base adapter in production). */
   status: { getEscrow(callId: Hex): Promise<EscrowView | null> };
   chain: ChainRef;
+  /** Quotes and relayed payments. Absent (the default): this server holds no key, and quotes answer 503. */
+  paid?: PaidFlow;
 }
 
 /** What @hono/node-server puts in c.env. Only the socket's peer address is read. */
@@ -23,6 +34,16 @@ interface Bindings {
 }
 
 const notice = { notice: NO_US_NOTICE, disclaimer: DISCLAIMER } as const;
+const MAX_QUOTE_BODY = 4096;
+
+/** The quote request body: exactly `{ "buyer": "0x..." }`. */
+function parseQuoteRequest(text: string): Hex {
+  const value: unknown = JSON.parse(text);
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('expected an object');
+  const keys = Object.keys(value);
+  if (keys.length !== 1 || keys[0] !== 'buyer') throw new Error('expected exactly { buyer }');
+  return requireAddress((value as { buyer: unknown }).buyer, 'buyer');
+}
 const attestation = { header: ATTESTATION_HEADER, value: ATTESTATION_TEXT } as const;
 
 function remoteAddress(env: Bindings | undefined): string | undefined {
@@ -59,13 +80,81 @@ export function createApp(deps: AppDeps): Hono<{ Bindings: Bindings }> {
 
   app.get('/notice', (c) => c.json({ ...notice, attestation }));
 
-  app.post('/calls/quote', (c) => {
-    const given = (c.req.header(ATTESTATION_HEADER) ?? '').trim().toLowerCase();
-    if (given !== ATTESTATION_TEXT.toLowerCase()) {
-      return c.json({ error: 'attestation_required', ...notice, attestation }, 403);
-    }
-    return c.json({ error: 'not_implemented', detail: 'quotes and payment arrive in M5b' }, 501);
-  });
+  app.post(
+    '/calls/quote',
+    async (c, next) => {
+      const given = (c.req.header(ATTESTATION_HEADER) ?? '').trim().toLowerCase();
+      if (given !== ATTESTATION_TEXT.toLowerCase()) {
+        return c.json({ error: 'attestation_required', ...notice, attestation }, 403);
+      }
+      await next();
+      return undefined;
+    },
+    bodyLimit({ maxSize: MAX_QUOTE_BODY, onError: (c) => c.json({ error: 'body_too_large' }, 413) }),
+    async (c) => {
+      const paid = deps.paid;
+      if (paid === undefined) {
+        return c.json(
+          { error: 'quotes_disabled', detail: 'this server has no quote signer and relayer configured' },
+          503,
+        );
+      }
+
+      // The paid retry: both gates above ran again for it.
+      const header = c.req.header(PAYMENT_HEADER);
+      if (header !== undefined) {
+        let payment;
+        try {
+          payment = decodePayment(header.trim());
+        } catch {
+          return c.json({ error: 'bad_payment_header' }, 400);
+        }
+        let result: PayResult;
+        try {
+          result = await paid.pay(payment);
+        } catch {
+          return c.json({ error: 'chain_unavailable' }, 502);
+        }
+        switch (result.kind) {
+          case 'paid': {
+            const { receipt } = result;
+            c.header(
+              PAYMENT_RESPONSE_HEADER,
+              encodePaymentResponse({ transaction: receipt.txHash, network: receipt.chain, payer: receipt.buyer }),
+            );
+            return c.json({ receipt, ...notice }, 200);
+          }
+          case 'invalid':
+            return c.json(
+              { x402Version: X402_VERSION, error: 'invalid_payment', reason: result.reason, ...notice },
+              402,
+            );
+          case 'already_paid':
+            return c.json({ error: 'already_paid', callId: result.callId, statusUrl: `/calls/${result.callId}` }, 409);
+          case 'chain_unavailable':
+            return c.json({ error: 'chain_unavailable' }, 502);
+          case 'receipt_mismatch':
+            return c.json({ error: 'receipt_not_confirmed' }, 502);
+        }
+      }
+
+      let buyer: Hex;
+      try {
+        buyer = parseQuoteRequest(await c.req.text());
+      } catch {
+        return c.json({ error: 'bad_request', detail: 'send JSON { "buyer": "0x..." }' }, 400);
+      }
+      try {
+        const { requirements } = await paid.quote(buyer);
+        return c.json(
+          { x402Version: X402_VERSION, error: 'payment_required', accepts: [requirements], ...notice },
+          402,
+        );
+      } catch {
+        return c.json({ error: 'chain_unavailable' }, 502);
+      }
+    },
+  );
 
   app.get('/calls/:callId', async (c) => {
     const id = c.req.param('callId');
