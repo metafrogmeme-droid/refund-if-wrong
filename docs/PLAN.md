@@ -3,7 +3,7 @@
 > Hackathon demo on Base Sepolia with test USDC only. Calls are demo outputs, not investment advice or a
 > recommendation to trade. Not available to US persons. Unaudited.
 
-Status: M1 (core), M2a (escrow skeleton) and M2b (quotes, EIP-3009 deposits, pause, invariants) merged; M3 (price settlement against a labelled mock feed) and M4 (Base adapter, deploy script and runbook) in review. Nothing deployed. Source of truth: [`CLAUDE_BRIEF.md`](../CLAUDE_BRIEF.md).
+Status: M1 to M4 merged (core, escrow, price settlement against a labelled mock feed, Base adapter with deploy script and runbook); M5a (x402 server: geo-block, attestation, status API) in review. Nothing deployed. Source of truth: [`CLAUDE_BRIEF.md`](../CLAUDE_BRIEF.md).
 Threat model: [`THREAT_MODEL.md`](THREAT_MODEL.md). Reused-code register: [`PROVENANCE.md`](PROVENANCE.md).
 Open questions are at the end of this file and in the PR #0 description. Where something is undecided, this plan
 gives a **proposal** and the matching open question. Nothing here is a final decision until Patrick answers.
@@ -326,7 +326,7 @@ General:
 | Workflow | Checks | From |
 |---|---|---|
 | `security.yml` | gitleaks over the full git history (`--redact --exit-code 1`); `semgrep scan --error` with `p/default`, `p/secrets` and the registry's Solidity rules (`p/smart-contracts`) | PR #0 |
-| `ci.yml`: TypeScript | `prettier --check`; eslint (typescript-eslint strict-type-checked); `tsc --noEmit` strict with `noUncheckedIndexedAccess`; vitest + v8 coverage. **Fails below 90% lines in `packages/core`** and 80% in `apps/x402-server` | M1 (live; the x402-server threshold arrives with M5) |
+| `ci.yml`: TypeScript | `prettier --check`; eslint (typescript-eslint strict-type-checked); `tsc --noEmit` strict with `noUncheckedIndexedAccess`; vitest + v8 coverage. **Fails below 90% lines in `packages/core`** and 80% in `apps/x402-server` | M1 (live; the x402-server threshold live since M5a) |
 | `ci.yml`: contracts | `forge fmt --check`; solhint; `forge build --sizes`; `forge test` (CI profile: fuzz 2000 runs, invariants 256 × 100); `forge coverage --report lcov` plus a check that **fails below 90% lines** on `contracts/src` (mocks excluded) | M2a (live); invariant tests live since M2b |
 | `ci.yml`: adapter | `pnpm test:anvil`: the Base adapter's unit and integration tests against a local anvil chain, deployed by `contracts/script/Deploy.s.sol` with anvil's unlocked dev accounts (no keys, no RPC endpoints); the generated ABI must match the Foundry build. **Fails below 90% lines in `packages/adapter-base/src`** | M4 |
 | `ci.yml`: claims | test that the disclaimer is verbatim in the README and the UI; banned-phrase check over README, UI and `docs/submission` | M1 / M7 |
