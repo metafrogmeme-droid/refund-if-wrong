@@ -6,8 +6,9 @@
  */
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { encodeAbiParameters, keccak256, stringToHex, type Hex } from 'viem';
+import { encodeAbiParameters, hashTypedData, keccak256, stringToHex, type Hex } from 'viem';
 import { DEFAULT_TERMS, TERMS_BOUNDS } from '../src/terms.ts';
+import type { CallTerms } from '../src/types.ts';
 
 const SEAL_EVM_TYPES = [
   { type: 'uint256' },
@@ -188,13 +189,127 @@ export function termsVectorsFile(): string {
   )}\n`;
 }
 
+/** EIP-712 types of the escrow's quote (EVM only). The Base adapter (M4) signs with exactly these. */
+export const QUOTE_EIP712_TYPES = {
+  Quote: [
+    { name: 'buyer', type: 'address' },
+    { name: 'quoteId', type: 'bytes32' },
+    { name: 'expiry', type: 'uint64' },
+    { name: 'terms', type: 'Terms' },
+  ],
+  Terms: [
+    { name: 'amount', type: 'uint128' },
+    { name: 'horizon', type: 'uint32' },
+    { name: 'sealWindow', type: 'uint32' },
+    { name: 'maxGap', type: 'uint32' },
+    { name: 'revealWindow', type: 'uint32' },
+    { name: 'settleWindow', type: 'uint32' },
+    { name: 'flatBandBps', type: 'uint16' },
+  ],
+} as const;
+
+/** EIP-712 quote digests computed with viem, checked against the escrow contract's quoteDigest. No keys involved. */
+export function quoteVectorsFile(): string {
+  const domain = {
+    name: 'RefundIfWrongEscrow',
+    version: '1',
+    chainId: 84532,
+    verifyingContract: detAddress('quote-escrow'),
+  } as const;
+  const pick = (side: 'min' | 'max'): CallTerms => ({
+    amount: TERMS_BOUNDS.amount[side],
+    horizon: TERMS_BOUNDS.horizon[side],
+    sealWindow: TERMS_BOUNDS.sealWindow[side],
+    maxGap: TERMS_BOUNDS.maxGap[side],
+    revealWindow: TERMS_BOUNDS.revealWindow[side],
+    settleWindow: TERMS_BOUNDS.settleWindow[side],
+    flatBandBps: TERMS_BOUNDS.flatBandBps[side],
+  });
+  const cases: { name: string; buyer: Hex; quoteId: Hex; expiry: bigint; terms: CallTerms }[] = [
+    {
+      name: 'default-terms',
+      buyer: detAddress('quote-buyer-0'),
+      quoteId: det('quote-id-0'),
+      expiry: 2_000_000_000n,
+      terms: DEFAULT_TERMS,
+    },
+    {
+      name: 'min-bounds',
+      buyer: detAddress('quote-buyer-1'),
+      quoteId: det('quote-id-1'),
+      expiry: 1n,
+      terms: pick('min'),
+    },
+    {
+      name: 'max-bounds',
+      buyer: detAddress('quote-buyer-2'),
+      quoteId: det('quote-id-2'),
+      expiry: (1n << 64n) - 1n,
+      terms: pick('max'),
+    },
+  ];
+  const vectors = cases.map((c) => {
+    const t = c.terms;
+    const digest = hashTypedData({
+      domain,
+      types: QUOTE_EIP712_TYPES,
+      primaryType: 'Quote',
+      message: {
+        buyer: c.buyer,
+        quoteId: c.quoteId,
+        expiry: c.expiry,
+        terms: {
+          amount: t.amount,
+          horizon: Number(t.horizon),
+          sealWindow: Number(t.sealWindow),
+          maxGap: Number(t.maxGap),
+          revealWindow: Number(t.revealWindow),
+          settleWindow: Number(t.settleWindow),
+          flatBandBps: Number(t.flatBandBps),
+        },
+      },
+    });
+    const str = (v: bigint) => v.toString();
+    return {
+      name: c.name,
+      buyer: c.buyer,
+      quoteId: c.quoteId,
+      expiry: str(c.expiry),
+      terms: {
+        amount: str(t.amount),
+        horizon: str(t.horizon),
+        sealWindow: str(t.sealWindow),
+        maxGap: str(t.maxGap),
+        revealWindow: str(t.revealWindow),
+        settleWindow: str(t.settleWindow),
+        flatBandBps: str(t.flatBandBps),
+      },
+      digest,
+    };
+  });
+  return `${JSON.stringify(
+    {
+      description:
+        'EIP-712 quote digests (EVM only): domain RefundIfWrongEscrow / 1, primary type Quote(address buyer,bytes32 quoteId,uint64 expiry,Terms terms) with Terms(uint128 amount,uint32 horizon,uint32 sealWindow,uint32 maxGap,uint32 revealWindow,uint32 settleWindow,uint16 flatBandBps). Computed with viem hashTypedData by packages/core/test/gen-vectors.ts; the escrow contract tests check quoteDigest against them. Test data only, no keys.',
+      domain: { ...domain, chainId: String(domain.chainId) },
+      vectors,
+    },
+    null,
+    2,
+  )}\n`;
+}
+
 export const SEAL_VECTORS_PATH = fileURLToPath(new URL('./vectors/seal-v1.json', import.meta.url));
 export const CALLID_VECTORS_PATH = fileURLToPath(new URL('./vectors/callid-v1.json', import.meta.url));
 export const TERMS_VECTORS_PATH = fileURLToPath(new URL('./vectors/terms-v1.json', import.meta.url));
+export const QUOTE_VECTORS_PATH = fileURLToPath(new URL('./vectors/quote-eip712-v1.json', import.meta.url));
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   writeFileSync(SEAL_VECTORS_PATH, sealVectorsFile());
   writeFileSync(CALLID_VECTORS_PATH, callIdVectorsFile());
   writeFileSync(TERMS_VECTORS_PATH, termsVectorsFile());
-  console.log(`wrote ${SEAL_VECTORS_PATH}\nwrote ${CALLID_VECTORS_PATH}\nwrote ${TERMS_VECTORS_PATH}`);
+  writeFileSync(QUOTE_VECTORS_PATH, quoteVectorsFile());
+  console.log(
+    `wrote ${SEAL_VECTORS_PATH}\nwrote ${CALLID_VECTORS_PATH}\nwrote ${TERMS_VECTORS_PATH}\nwrote ${QUOTE_VECTORS_PATH}`,
+  );
 }

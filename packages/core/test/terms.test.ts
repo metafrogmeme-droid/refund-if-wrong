@@ -12,7 +12,7 @@ import {
   termsErrors,
   type CallTerms,
 } from '../src/index.ts';
-import { TERMS_VECTORS_PATH, termsVectorsFile } from './gen-vectors.ts';
+import { QUOTE_VECTORS_PATH, TERMS_VECTORS_PATH, quoteVectorsFile, termsVectorsFile } from './gen-vectors.ts';
 
 describe('terms', () => {
   it('default demo terms are valid and use 6-decimal amounts', () => {
@@ -48,5 +48,9 @@ describe('terms', () => {
 
   it('the committed terms file (read by the escrow contract tests) is up to date', () => {
     expect(readFileSync(TERMS_VECTORS_PATH, 'utf8')).toBe(termsVectorsFile());
+  });
+
+  it('the committed EIP-712 quote vector file (read by the escrow contract tests) is up to date', () => {
+    expect(readFileSync(QUOTE_VECTORS_PATH, 'utf8')).toBe(quoteVectorsFile());
   });
 });

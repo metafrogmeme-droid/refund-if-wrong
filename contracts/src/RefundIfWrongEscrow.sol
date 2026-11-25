@@ -5,16 +5,24 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {SafeCast} from "@openzeppelin/contracts/utils/math/SafeCast.sol";
+import {Pausable} from "@openzeppelin/contracts/utils/Pausable.sol";
+import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
+import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
+import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
+import {Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
+import {IERC3009} from "./interfaces/IERC3009.sol";
 
-/// @title Refund-if-Wrong escrow (M2a skeleton)
+/// @title Refund-if-Wrong escrow (M2b)
 /// @author HUMANOID-TRADERS / RUNECLAW
 /// @notice Hackathon demo on Base Sepolia with test USDC only. Calls are demo outputs, not investment advice or a
 /// recommendation to trade. Not available to US persons. Unaudited.
 /// @dev Holds test USDC per call: Paid -> Sealed -> Revealed -> Settled{PaidToSeller | Refunded}.
 /// This is the on-chain side of the state machine in packages/core/src/stateMachine.ts and must match it.
-/// M2a has no oracle settlement: a call can only end Refunded (fail closed). Price settlement comes with M3.
-/// There is no owner and no admin function. Nothing can move escrowed funds except the rules below.
-contract RefundIfWrongEscrow is ReentrancyGuard {
+/// Every deposit carries a quote signed by the seller's quote key (EIP-712), so deposits start from the seller's
+/// geo-gated server. No oracle settlement yet: a call can only end Refunded (fail closed). Price settlement: M3.
+/// The owner can only pause and unpause NEW deposits. No function can move escrowed funds except the rules below,
+/// and seal, reveal, refund and withdraw keep working while paused.
+contract RefundIfWrongEscrow is EIP712, Ownable2Step, Pausable, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
     enum Status {
@@ -52,6 +60,25 @@ contract RefundIfWrongEscrow is ReentrancyGuard {
         uint32 revealWindow;
         uint32 settleWindow;
         uint16 flatBandBps;
+    }
+
+    /// @notice A quote signed by the seller's quote key. A buyer can use a quote once (the call id includes both).
+    // Calldata-only (never stored), and the ABI encodes every field as a full word, so packing would gain nothing.
+    // solhint-disable-next-line gas-struct-packing
+    struct Quote {
+        address buyer;
+        bytes32 quoteId;
+        uint64 expiry;
+        Terms terms;
+    }
+
+    /// @notice An EIP-3009 authorization signed by the buyer; its nonce must be the call id.
+    struct Authorization {
+        uint256 validAfter;
+        uint256 validBefore;
+        uint8 v;
+        bytes32 r;
+        bytes32 s;
     }
 
     struct Escrow {
@@ -102,10 +129,24 @@ contract RefundIfWrongEscrow is ReentrancyGuard {
     /// @notice Widest flat band in basis points.
     uint256 public constant MAX_FLAT_BAND_BPS = 1000;
 
+    // EIP-712 fixes these type strings exactly; the compiler hashes them at compile time, so their length costs nothing.
+    // solhint-disable gas-small-strings
+    /// @notice EIP-712 type hash of `Terms`.
+    bytes32 public constant TERMS_TYPEHASH = keccak256(
+        "Terms(uint128 amount,uint32 horizon,uint32 sealWindow,uint32 maxGap,uint32 revealWindow,uint32 settleWindow,uint16 flatBandBps)"
+    );
+    /// @notice EIP-712 type hash of `Quote` (with the referenced `Terms` type appended, as EIP-712 requires).
+    bytes32 public constant QUOTE_TYPEHASH = keccak256(
+        "Quote(address buyer,bytes32 quoteId,uint64 expiry,Terms terms)Terms(uint128 amount,uint32 horizon,uint32 sealWindow,uint32 maxGap,uint32 revealWindow,uint32 settleWindow,uint16 flatBandBps)"
+    );
+    // solhint-enable gas-small-strings
+
     /// @notice The test USDC token.
     IERC20 public immutable USDC;
     /// @notice The only account that may seal calls; it also signs the calls' commitments as publisher.
     address public immutable SELLER;
+    /// @notice The key that signs quotes (the seller's server). Every deposit needs a quote it signed.
+    address public immutable QUOTE_SIGNER;
 
     mapping(bytes32 callId => Escrow escrow) private _escrows;
     /// @notice Credited balances waiting for `withdraw` (pull payments).
@@ -162,16 +203,39 @@ contract RefundIfWrongEscrow is ReentrancyGuard {
     error BadOpening(bytes32 callId);
     error AmountMismatch(uint256 expected, uint256 received);
     error NothingToWithdraw();
+    error NotBuyer();
+    error QuoteExpired(uint256 expiry);
+    error BadQuoteSignature();
 
-    /// @notice Sets the token and the seller. Both are immutable; there is no owner.
+    /// @notice Sets the token, the seller, the quote signer (all immutable) and the owner (pause only).
     /// @param usdc The test USDC token.
     /// @param seller The seller (publisher) account.
+    /// @param quoteSigner The key that signs quotes; use a different key from the seller.
+    /// @param initialOwner The owner, who can only pause and unpause new deposits.
     // Deliberately not payable: the contract has no way to return ETH, so ETH sent at deployment would be locked.
     // nosemgrep: solidity.performance.non-payable-constructor.non-payable-constructor
-    constructor(IERC20 usdc, address seller) {
-        if (address(usdc) == address(0) || seller == address(0)) revert ZeroAddress();
+    constructor(IERC20 usdc, address seller, address quoteSigner, address initialOwner)
+        EIP712("RefundIfWrongEscrow", "1")
+        Ownable(initialOwner)
+    {
+        if (address(usdc) == address(0) || seller == address(0) || quoteSigner == address(0)) revert ZeroAddress();
         USDC = usdc;
         SELLER = seller;
+        QUOTE_SIGNER = quoteSigner;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Owner: new deposits only
+    // ---------------------------------------------------------------------------------------------------------------
+
+    /// @notice Stops new deposits. Seal, reveal, refund and withdraw keep working.
+    function pause() external onlyOwner {
+        _pause();
+    }
+
+    /// @notice Allows new deposits again.
+    function unpause() external onlyOwner {
+        _unpause();
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -213,28 +277,50 @@ contract RefundIfWrongEscrow is ReentrancyGuard {
     // State machine
     // ---------------------------------------------------------------------------------------------------------------
 
-    /// @notice Pays `terms.amount` of test USDC into escrow for a new call. The caller is the buyer.
-    /// @dev M2a: approve-and-pull only, no quote signature yet (added in M2b together with EIP-3009 deposits).
-    /// @param quoteId The quote id; with the caller it determines the call id.
-    /// @param terms The call's terms; must be within the bounds above.
+    /// @notice Pays the quoted amount of test USDC into escrow for a new call, after the buyer approved the escrow.
+    /// @param quote The quote; the caller must be its buyer.
+    /// @param quoteSignature The quote signer's EIP-712 signature over `quote`.
     /// @return callId The new call's id.
-    function deposit(bytes32 quoteId, Terms calldata terms) external nonReentrant returns (bytes32 callId) {
-        _checkTerms(terms);
-        callId = callIdOf(block.chainid, address(this), msg.sender, quoteId);
-        Escrow storage e = _escrows[callId];
-        if (e.status != Status.None) revert AlreadyExists(callId);
-
-        e.buyer = msg.sender;
-        e.status = Status.Paid;
-        e.paidAt = _now();
-        e.terms = terms;
-        totalOpen = totalOpen + terms.amount;
-        emit Deposited(callId, msg.sender, quoteId, terms.amount);
-
+    function deposit(Quote calldata quote, bytes calldata quoteSignature)
+        external
+        nonReentrant
+        whenNotPaused
+        returns (bytes32 callId)
+    {
+        if (msg.sender != quote.buyer) revert NotBuyer();
+        callId = _open(quote, quoteSignature);
         uint256 balanceBefore = USDC.balanceOf(address(this));
-        USDC.safeTransferFrom(msg.sender, address(this), terms.amount);
-        uint256 received = USDC.balanceOf(address(this)) - balanceBefore;
-        if (received != terms.amount) revert AmountMismatch(terms.amount, received);
+        USDC.safeTransferFrom(msg.sender, address(this), quote.terms.amount); // msg.sender == quote.buyer (checked)
+        _checkReceived(balanceBefore, quote.terms.amount);
+    }
+
+    /// @notice Pays into escrow with the buyer's EIP-3009 authorization, so the buyer needs no gas and no approval.
+    /// Anyone may relay it. The authorization's nonce must be the call id, which binds the payment to this call.
+    /// @param quote The quote.
+    /// @param quoteSignature The quote signer's EIP-712 signature over `quote`.
+    /// @param auth The buyer's `receiveWithAuthorization` signature for `quote.terms.amount` to this escrow.
+    /// @return callId The new call's id.
+    function depositWithAuthorization(Quote calldata quote, bytes calldata quoteSignature, Authorization calldata auth)
+        external
+        nonReentrant
+        whenNotPaused
+        returns (bytes32 callId)
+    {
+        callId = _open(quote, quoteSignature);
+        uint256 balanceBefore = USDC.balanceOf(address(this));
+        IERC3009(address(USDC))
+            .receiveWithAuthorization(
+                quote.buyer,
+                address(this),
+                quote.terms.amount,
+                auth.validAfter,
+                auth.validBefore,
+                callId,
+                auth.v,
+                auth.r,
+                auth.s
+            );
+        _checkReceived(balanceBefore, quote.terms.amount);
     }
 
     /// @notice The seller commits to the call. Only the hash is public until reveal.
@@ -320,6 +406,13 @@ contract RefundIfWrongEscrow is ReentrancyGuard {
     // Views
     // ---------------------------------------------------------------------------------------------------------------
 
+    /// @notice The EIP-712 digest the quote signer signs for `quote` (domain "RefundIfWrongEscrow", version "1").
+    /// @param quote The quote.
+    /// @return The digest.
+    function quoteDigest(Quote calldata quote) external view returns (bytes32) {
+        return _hashTypedDataV4(_hashQuote(quote));
+    }
+
     /// @notice The full record of a call.
     /// @param callId The call.
     /// @return The escrow record.
@@ -350,6 +443,57 @@ contract RefundIfWrongEscrow is ReentrancyGuard {
     // ---------------------------------------------------------------------------------------------------------------
     // Internals
     // ---------------------------------------------------------------------------------------------------------------
+
+    /// @dev Checks the quote and opens the escrow record. The caller then pulls the funds.
+    function _open(Quote calldata quote, bytes calldata quoteSignature) private returns (bytes32 callId) {
+        _checkQuote(quote, quoteSignature);
+        Terms calldata terms = quote.terms;
+        callId = callIdOf(block.chainid, address(this), quote.buyer, quote.quoteId);
+        Escrow storage e = _escrows[callId];
+        if (e.status != Status.None) revert AlreadyExists(callId);
+        e.buyer = quote.buyer;
+        e.status = Status.Paid;
+        e.paidAt = _now();
+        e.terms = terms;
+        totalOpen = totalOpen + terms.amount;
+        // The only call before this event is the ecrecover precompile in _checkQuote (a staticcall that cannot
+        // reenter); the token transfer comes after it, and every entry point is nonReentrant.
+        // forge-lint: disable-next-line(reentrancy-events)
+        emit Deposited(callId, quote.buyer, quote.quoteId, terms.amount);
+    }
+
+    /// @dev Terms within bounds, quote not expired (expiry inclusive), and signed by QUOTE_SIGNER (no malleable sigs).
+    function _checkQuote(Quote calldata quote, bytes calldata quoteSignature) private view {
+        _checkTerms(quote.terms);
+        if (block.timestamp > quote.expiry) revert QuoteExpired(quote.expiry);
+        (address signer, ECDSA.RecoverError err,) =
+            ECDSA.tryRecover(_hashTypedDataV4(_hashQuote(quote)), quoteSignature);
+        if (err != ECDSA.RecoverError.NoError || signer != QUOTE_SIGNER) revert BadQuoteSignature();
+    }
+
+    function _checkReceived(uint256 balanceBefore, uint256 amount) private view {
+        uint256 received = USDC.balanceOf(address(this)) - balanceBefore;
+        if (received != amount) revert AmountMismatch(amount, received);
+    }
+
+    function _hashQuote(Quote calldata quote) private pure returns (bytes32) {
+        return keccak256(abi.encode(QUOTE_TYPEHASH, quote.buyer, quote.quoteId, quote.expiry, _hashTerms(quote.terms)));
+    }
+
+    function _hashTerms(Terms calldata t) private pure returns (bytes32) {
+        return keccak256(
+            abi.encode(
+                TERMS_TYPEHASH,
+                t.amount,
+                t.horizon,
+                t.sealWindow,
+                t.maxGap,
+                t.revealWindow,
+                t.settleWindow,
+                t.flatBandBps
+            )
+        );
+    }
 
     function _settle(bytes32 callId, Escrow storage e, Settlement settlement, Reason reason) private {
         uint256 amount = e.terms.amount;

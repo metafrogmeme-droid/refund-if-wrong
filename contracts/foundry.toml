@@ -7,8 +7,9 @@ out = "out"
 cache_path = "cache"
 libs = ["lib", "node_modules"]
 solc_version = "0.8.28"
-# Paris keeps the bytecode deployable on chains below Cancun (later adapters, docs/PLAN.md section 10).
-evm_version = "paris"
+# Cancun: Base Sepolia (the MVP chain) supports it, and OpenZeppelin 5.6's EIP712 needs MCOPY (Cancun-only).
+# Later adapters on chains below Cancun will need their own build profile (docs/PLAN.md section 10).
+evm_version = "cancun"
 optimizer = true
 optimizer_runs = 200
 remappings = [
@@ -29,6 +30,8 @@ runs = 512
 [profile.default.invariant]
 runs = 128
 depth = 64
+# The handler only sends actions the escrow should accept, so any revert is a bug.
+fail_on_revert = true
 
 [profile.ci.fuzz]
 runs = 2000
@@ -36,6 +39,7 @@ runs = 2000
 [profile.ci.invariant]
 runs = 256
 depth = 100
+fail_on_revert = true
 
 [fmt]
 line_length = 120

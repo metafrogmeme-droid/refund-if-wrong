@@ -6,13 +6,13 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {RefundIfWrongEscrow} from "../src/RefundIfWrongEscrow.sol";
 
 /// @notice Checks the contract against the known-answer files that packages/core generates and tests, so the
-/// TypeScript core and the escrow cannot drift apart (seal format, call id, terms bounds).
+/// TypeScript core and the escrow cannot drift apart (seal format, call id, terms bounds, EIP-712 quote digest).
 contract CoreVectorsTest is Test {
     string internal constant DIR = "../packages/core/test/vectors/";
     RefundIfWrongEscrow internal escrow;
 
     function setUp() public {
-        escrow = new RefundIfWrongEscrow(IERC20(address(0xdead)), address(0xbeef));
+        escrow = new RefundIfWrongEscrow(IERC20(address(0xdead)), address(0xbeef), address(0xcafe), address(0xf00d));
     }
 
     function _at(uint256 i, string memory key) internal pure returns (string memory) {
@@ -54,6 +54,45 @@ contract CoreVectorsTest is Test {
             checked++;
         }
         assertEq(checked, 6, "all call id vectors checked");
+    }
+
+    /// The escrow's EIP-712 quote digest equals viem's hashTypedData for the same domain and message.
+    function test_quoteEip712Vectors() public {
+        string memory json = vm.readFile(string.concat(DIR, "quote-eip712-v1.json"));
+        vm.chainId(vm.parseUint(vm.parseJsonString(json, ".domain.chainId")));
+        address at = vm.parseJsonAddress(json, ".domain.verifyingContract");
+        deployCodeTo(
+            "RefundIfWrongEscrow.sol:RefundIfWrongEscrow",
+            abi.encode(IERC20(address(0xdead)), address(0xbeef), address(0xcafe), address(0xf00d)),
+            at
+        );
+        RefundIfWrongEscrow e = RefundIfWrongEscrow(at);
+        uint256 checked;
+        for (uint256 i = 0; vm.keyExistsJson(json, string.concat(".vectors[", vm.toString(i), "]")); i++) {
+            RefundIfWrongEscrow.Quote memory q = RefundIfWrongEscrow.Quote({
+                buyer: vm.parseJsonAddress(json, _at(i, "buyer")),
+                quoteId: vm.parseJsonBytes32(json, _at(i, "quoteId")),
+                expiry: uint64(_uint(json, _at(i, "expiry"))),
+                terms: RefundIfWrongEscrow.Terms({
+                    amount: uint128(_uint(json, _at(i, "terms.amount"))),
+                    horizon: uint32(_uint(json, _at(i, "terms.horizon"))),
+                    sealWindow: uint32(_uint(json, _at(i, "terms.sealWindow"))),
+                    maxGap: uint32(_uint(json, _at(i, "terms.maxGap"))),
+                    revealWindow: uint32(_uint(json, _at(i, "terms.revealWindow"))),
+                    settleWindow: uint32(_uint(json, _at(i, "terms.settleWindow"))),
+                    flatBandBps: uint16(_uint(json, _at(i, "terms.flatBandBps")))
+                })
+            });
+            assertEq(
+                e.quoteDigest(q), vm.parseJsonBytes32(json, _at(i, "digest")), vm.parseJsonString(json, _at(i, "name"))
+            );
+            checked++;
+        }
+        assertEq(checked, 3, "all quote vectors checked");
+    }
+
+    function _uint(string memory json, string memory key) internal pure returns (uint256) {
+        return vm.parseUint(vm.parseJsonString(json, key));
     }
 
     function test_termsBoundsMatchTheCore() public view {
