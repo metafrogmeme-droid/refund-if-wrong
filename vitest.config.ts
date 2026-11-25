@@ -7,15 +7,17 @@ export default defineConfig({
     exclude: ['**/node_modules/**', 'packages/*/test/anvil/**', 'apps/*/test/anvil/**'],
     coverage: {
       provider: 'v8',
-      include: ['packages/core/src/**/*.ts', 'apps/x402-server/src/**/*.ts'],
-      // The entry point only reads process.env and starts the server; server.test.ts covers startServer.
-      exclude: ['apps/x402-server/src/main.ts'],
+      include: ['packages/core/src/**/*.ts', 'apps/x402-server/src/**/*.ts', 'apps/seller-agent/src/**/*.ts'],
+      // Entry points only read process.env and call tested code (startServer, runCli).
+      exclude: ['apps/x402-server/src/main.ts', 'apps/seller-agent/src/bin.ts'],
       reporter: ['text', 'json-summary', 'lcov'],
       thresholds: {
         // Brief section 7: the core must keep at least 90% line coverage; CI fails below it.
         'packages/core/src/**': { lines: 90, statements: 90, functions: 90, branches: 85 },
         // docs/PLAN.md section 12: the x402 server must keep at least 80% line coverage.
         'apps/x402-server/src/**': { lines: 80, statements: 80, functions: 80, branches: 75 },
+        // The seller agent holds openings (salts): it gets the same bar as the server.
+        'apps/seller-agent/src/**': { lines: 80, statements: 80, functions: 80, branches: 75 },
       },
     },
   },
