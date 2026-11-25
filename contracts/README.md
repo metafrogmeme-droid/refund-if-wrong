@@ -5,7 +5,7 @@
 `RefundIfWrongEscrow.sol` holds test USDC per call and enforces the state machine from `packages/core`:
 `Paid → Sealed → Revealed → Settled{PaidToSeller | Refunded}`.
 
-**Status: M3.** Not deployed anywhere, and no deploy script exists yet.
+**Status: M4.** Not deployed anywhere. `script/Deploy.s.sol` is for Patrick to run himself (`docs/DEPLOY.md`).
 
 - **Deposits need a quote** signed by `QUOTE_SIGNER` (EIP-712, domain `RefundIfWrongEscrow` / `1`):
   - `Quote{buyer, quoteId, expiry, Terms terms}`;
@@ -50,6 +50,20 @@ The MVP's price feeds are **mock feeds with synthetic prices, not market data**,
 - **Rounds are append-only**, stamped with `block.timestamp` and numbered from 1. Nothing can be backdated, dated in the future or changed.
 - **Disclosed limitation:** the pusher still chooses the prices (`docs/THREAT_MODEL.md` T3a).
 
+### Deploy script (`script/Deploy.s.sol`)
+
+- **Deploys** one `MockPriceFeed` per label (default `STOCK-A / USD`), then the escrow with those feeds.
+- **Configuration** comes from environment variables, addresses only:
+  - `SELLER`, `QUOTE_SIGNER`, `PUSHER` and `OWNER` are required;
+  - `USDC` is required on a local chain;
+  - `FEED_LABELS`, `FEED_MIN_ANSWER` and `FEED_MAX_ANSWER` are optional.
+- **It never reads a private key.** The deployer signs through Foundry's encrypted keystore (`--account`).
+- **It refuses, before sending anything:**
+  - any chain except Base Sepolia (84532) and a local anvil chain (31337);
+  - any token other than Circle's test USDC on Base Sepolia;
+  - a seller, quote signer and pusher that share an address.
+- **Steps:** `docs/DEPLOY.md` (dry run, deploy, record the addresses). CI runs the same script against a local anvil chain in the adapter job.
+
 ## Tests
 
 - **`test/RefundIfWrongEscrow.t.sol` (unit):**
@@ -77,6 +91,7 @@ The MVP's price feeds are **mock feeds with synthetic prices, not market data**,
   - open equals the sum of unsettled calls;
   - no call settles twice;
   - after every run, every call ends in one terminal state and every unit is withdrawn.
+- **`test/Deploy.t.sol`:** the deploy script deploys the configured escrow and labelled feeds; it reverts on chains 1, 8453, 10, 42161, 11155111 and 84531, with any token other than Circle's test USDC on Base Sepolia, with shared roles and with a token address without code; the escrow rejects bad feed lists; `run()` reads the environment.
 - **`test/CoreVectors.t.sol`** reads `packages/core/test/vectors/*.json`, so the contract matches the TypeScript core and viem on:
   - the seal commitment;
   - the call id;

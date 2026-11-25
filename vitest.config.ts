@@ -3,6 +3,8 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     include: ['packages/*/test/**/*.test.ts', 'test/**/*.test.ts'],
+    // The anvil integration tests need Foundry; they run with vitest.anvil.config.ts (pnpm test:anvil).
+    exclude: ['**/node_modules/**', 'packages/*/test/anvil/**'],
     coverage: {
       provider: 'v8',
       include: ['packages/core/src/**/*.ts'],

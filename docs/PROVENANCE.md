@@ -35,7 +35,7 @@ is added. Exact resolved versions, transitive ones included, are in `pnpm-lock.y
 | Package | Version | Licence | Used for | Added |
 |---|---|---|---|---|
 | `@noble/hashes` | 2.4.0 | MIT | keccak-256 in `packages/core` (its only runtime dependency) | M1 |
-| `viem` | 2.57.17 | MIT | dev only: independent reference encoder for the seal and call id test vectors | M1 |
+| `viem` | 2.57.17 | MIT | dev in `packages/core`: independent reference encoder for the test vectors (M1); runtime dependency of `packages/adapter-base`: the Base Sepolia client (M4) | M1, M4 |
 | `typescript` | 6.0.3 | Apache-2.0 | dev: strict typecheck | M1 |
 | `eslint`, `@eslint/js`, `typescript-eslint`, `globals` | 10.14.0, 10.0.1, 8.72.1, 16.5.0 | MIT | dev: lint | M1 |
 | `prettier` | 3.9.10 | MIT | dev: formatting check | M1 |
@@ -49,6 +49,7 @@ is added. Exact resolved versions, transitive ones included, are in `pnpm-lock.y
 Planned later: Hono (M5), React and Vite (M7).
 
 The escrow contract (`contracts/src/RefundIfWrongEscrow.sol`, M2a, M2b and M3) was written from scratch in this repository, along with its interfaces `IERC3009.sol` and `IAggregatorV3.sol`, `MockPriceFeed.sol`, its tests and the test-only token and feed mocks. The EIP-3009 mock follows the public EIP-3009 specification.
+- M4's Base adapter (`packages/adapter-base`), the deploy script (`contracts/script/Deploy.s.sol`), the deploy runbook and their tests were written from scratch in this repository. `src/abi.ts` is generated from this repository's own Foundry build. No code was copied from any other repository.
 - The private `proof-of-call` repo was not opened while M2a, M2b and M3 were built (instruction of 24 Nov). Claw Checkout and ARB were not read at all.
 - M3's round-proof approach (first round at or after the reference time, proven with its predecessor; stall proof; malformed proofs revert) follows the description in `docs/PLAN.md` §3.1, which records the 23 Nov plan-mode reading. No code from that repository was copied.
 - Two things in M2a trace back to the plan-mode reading of `proof-of-call` on 23 Nov (`docs/PLAN.md` §3.1):
