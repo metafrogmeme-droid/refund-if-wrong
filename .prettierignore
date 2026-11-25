@@ -11,3 +11,5 @@ contracts/lib/
 contracts/out/
 contracts/cache/
 lcov.info
+# Generated from the Foundry build by packages/adapter-base/test/gen-abi.ts; the anvil tests check it is current.
+packages/adapter-base/src/abi.ts

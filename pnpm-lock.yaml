@@ -48,6 +48,15 @@ importers:
         specifier: 6.2.5
         version: 6.2.5(typescript@6.0.3)
 
+  packages/adapter-base:
+    dependencies:
+      '@riw/core':
+        specifier: workspace:*
+        version: link:../core
+      viem:
+        specifier: 2.57.17
+        version: 2.57.17(typescript@6.0.3)
+
   packages/core:
     dependencies:
       '@noble/hashes':
