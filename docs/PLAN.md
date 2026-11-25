@@ -3,7 +3,7 @@
 > Hackathon demo on Base Sepolia with test USDC only. Calls are demo outputs, not investment advice or a
 > recommendation to trade. Not available to US persons. Unaudited.
 
-Status: M1 (core), M2a (escrow skeleton) and M2b (quotes, EIP-3009 deposits, pause, invariants) merged; M3 (price settlement against a labelled mock feed) in progress. Nothing deployed. Source of truth: [`CLAUDE_BRIEF.md`](../CLAUDE_BRIEF.md).
+Status: M1 (core), M2a (escrow skeleton) and M2b (quotes, EIP-3009 deposits, pause, invariants) merged; M3 (price settlement against a labelled mock feed) and M4 (Base adapter, deploy script and runbook) in review. Nothing deployed. Source of truth: [`CLAUDE_BRIEF.md`](../CLAUDE_BRIEF.md).
 Threat model: [`THREAT_MODEL.md`](THREAT_MODEL.md). Reused-code register: [`PROVENANCE.md`](PROVENANCE.md).
 Open questions are at the end of this file and in the PR #0 description. Where something is undecided, this plan
 gives a **proposal** and the matching open question. Nothing here is a final decision until Patrick answers.
@@ -73,8 +73,13 @@ disclosed demo limitation (threat model T3). The pusher key is separate from the
 
 - Base Sepolia USDC (Circle, test token): `0x036CbD53842c5426634e7929541eC2318f3dCF7e`, a FiatToken proxy.
   EIP-712 domain name "USDC", version "2". It supports EIP-3009 (`transferWithAuthorization`,
-  `receiveWithAuthorization`). Test funds come from Circle's free faucet. To check before M2b: the exact
-  `receiveWithAuthorization` behaviour on this proxy (payee must be `msg.sender`).
+  `receiveWithAuthorization`). Test funds come from Circle's free faucet.
+  - **Confirmed with read-only calls on 25 Nov 2026 (block 63430788):** `name()` "USDC", `version()` "2", 6 decimals;
+    `DOMAIN_SEPARATOR` and `RECEIVE_WITH_AUTHORIZATION_TYPEHASH` match what the Base adapter computes. The token has
+    no EIP-5267 `eip712Domain()`, so the adapter reads `name()` and `version()`. Values and commands: `DEPLOY.md`
+    step 0.
+  - That `receiveWithAuthorization` requires the payee to be `msg.sender` is FiatToken v2 behaviour and cannot be
+    seen with a read-only call. The escrow always calls it with itself as the payee.
 - The standard x402 `exact` scheme on Base Sepolia settles through `transferWithAuthorization` to a `payTo`
   address. Funds sent that way reach the escrow without saying which call they pay for, and a front-runner could
   submit the authorization so the escrow never books it. So we use an **escrow variant** of the x402 flow,
@@ -292,7 +297,7 @@ Today is Mon 23 Nov 2026. Deadline: 23:59 UTC Sat 5 Dec 2026. Plan to finish on 
 | M2a Escrow skeleton | Foundry project, pinned OZ; deposit/seal/reveal/refund/withdraw with events; unit tests; solhint | **Thu 26 Nov** (brief: "M1 ready") |
 | M2b Escrow complete | quote signature, EIP-3009 deposit, pause; fuzz and invariant tests; JSON vectors shared with the core | Sat 28 Nov |
 | M3 Oracle | Solidity round-proof library + bounds; labelled `MockAggregatorV3`; TS price reader with staleness and bounds; fail-closed tests | Sat 28 Nov |
-| M4 Base adapter | viem `ChainAdapter`; tests against a local anvil chain (no RPC keys); deploy script and runbook **for Patrick to run** | Sun 29 Nov |
+| M4 Base adapter | viem `ChainAdapter`, including the TS price reader (round proofs with the core's staleness and bounds checks); tests against a local anvil chain (no RPC keys); deploy script and runbook **for Patrick to run** | Sun 29 Nov |
 | M5 x402 server | geo + attestation middleware with tests; 402 quote; deposit relay; on-chain receipt check; status API | Tue 1 Dec |
 | M6 Seller agent | dry-run by default; CSPRNG salt; local gitignored opening store; `--live` testnet only | Tue 1 Dec |
 | M7 Web + docs | buy flow, receipt, settlement, notice, verbatim disclaimer, "MOCK FEED" label; README; `DEMO.md` script | **Wed 2 Dec** (MVP feature-complete) |
@@ -323,6 +328,7 @@ General:
 | `security.yml` | gitleaks over the full git history (`--redact --exit-code 1`); `semgrep scan --error` with `p/default`, `p/secrets` and the registry's Solidity rules (`p/smart-contracts`) | PR #0 |
 | `ci.yml`: TypeScript | `prettier --check`; eslint (typescript-eslint strict-type-checked); `tsc --noEmit` strict with `noUncheckedIndexedAccess`; vitest + v8 coverage. **Fails below 90% lines in `packages/core`** and 80% in `apps/x402-server` | M1 (live; the x402-server threshold arrives with M5) |
 | `ci.yml`: contracts | `forge fmt --check`; solhint; `forge build --sizes`; `forge test` (CI profile: fuzz 2000 runs, invariants 256 × 100); `forge coverage --report lcov` plus a check that **fails below 90% lines** on `contracts/src` (mocks excluded) | M2a (live); invariant tests live since M2b |
+| `ci.yml`: adapter | `pnpm test:anvil`: the Base adapter's unit and integration tests against a local anvil chain, deployed by `contracts/script/Deploy.s.sol` with anvil's unlocked dev accounts (no keys, no RPC endpoints); the generated ABI must match the Foundry build. **Fails below 90% lines in `packages/adapter-base/src`** | M4 |
 | `ci.yml`: claims | test that the disclaimer is verbatim in the README and the UI; banned-phrase check over README, UI and `docs/submission` | M1 / M7 |
 
 Invariant tests (M2b): every deposit ends in exactly one of paid or refunded, and the escrow's USDC balance
@@ -362,6 +368,8 @@ always covers open deposits plus credited balances.
     so nothing suggests a link to an issuer (rules 6.7)?
 14. **Keys and deploys:** who generates and holds the Base Sepolia test keys (seller, quote signer, feed pusher,
     relayer) and runs the deploys? Proposal: Patrick, locally, with separate keys.
+    **Answered 25 Nov 2026:** four separate local keystores (deployer/owner, seller, quote signer, price pusher);
+    Patrick runs the deploy himself. Sourcify verification runs only together with a deploy Patrick OKs.
 15. **Branches:**
     - May later milestones use their own branches (`humanoid-traders/m1-core`, `humanoid-traders/m2-escrow`,
       and so on) as stacked draft PRs?
