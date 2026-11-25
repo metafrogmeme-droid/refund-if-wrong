@@ -3,7 +3,7 @@
 > Hackathon demo on Base Sepolia with test USDC only. Calls are demo outputs, not investment advice or a
 > recommendation to trade. Not available to US persons. Unaudited.
 
-Status: M1 to M4 merged (core, escrow, price settlement against a labelled mock feed, Base adapter with deploy script and runbook); M5a (x402 server: geo-block, attestation, status API) in review. Nothing deployed. Source of truth: [`CLAUDE_BRIEF.md`](../CLAUDE_BRIEF.md).
+Status: M1 to M4 merged (core, escrow, price settlement against a labelled mock feed, Base adapter with deploy script and runbook); M5a (x402 server: geo-block, attestation, status API) and M5b (escrow-3009 quote, relayed deposit, on-chain receipt) in review. Nothing deployed. Source of truth: [`CLAUDE_BRIEF.md`](../CLAUDE_BRIEF.md).
 Threat model: [`THREAT_MODEL.md`](THREAT_MODEL.md). Reused-code register: [`PROVENANCE.md`](PROVENANCE.md).
 Open questions are at the end of this file and in the PR #0 description. Where something is undecided, this plan
 gives a **proposal** and the matching open question. Nothing here is a final decision until Patrick answers.
