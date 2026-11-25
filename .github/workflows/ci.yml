@@ -47,8 +47,11 @@ jobs:
       - name: Typecheck (strict)
         run: pnpm typecheck
 
-      - name: Unit tests with coverage (core must stay at or above 90% lines)
+      - name: Unit tests with coverage (core at or above 90% lines; server, seller agent and web page at 80%)
         run: pnpm test:coverage
+
+      - name: Build the buyer page (tsc into apps/web/dist)
+        run: pnpm build:web
 
   contracts:
     name: Contracts (forge fmt, solhint, build, tests, coverage)
