@@ -3,7 +3,7 @@
 > Hackathon demo on Base Sepolia with test USDC only. Calls are demo outputs, not investment advice or a
 > recommendation to trade. Not available to US persons. Unaudited.
 
-Status: M1 (core), M2a (escrow skeleton) and M2b (quotes, EIP-3009 deposits, pause, invariants) merged; M3 (price settlement against a labelled mock feed) in progress. Nothing deployed. Source of truth: [`CLAUDE_BRIEF.md`](../CLAUDE_BRIEF.md).
+Status: M1 (core), M2a (escrow skeleton) and M2b (quotes, EIP-3009 deposits, pause, invariants) merged; M3 (price settlement against a labelled mock feed) and M4 (Base adapter, deploy script and runbook) in review. Nothing deployed. Source of truth: [`CLAUDE_BRIEF.md`](../CLAUDE_BRIEF.md).
 Threat model: [`THREAT_MODEL.md`](THREAT_MODEL.md). Reused-code register: [`PROVENANCE.md`](PROVENANCE.md).
 Open questions are at the end of this file and in the PR #0 description. Where something is undecided, this plan
 gives a **proposal** and the matching open question. Nothing here is a final decision until Patrick answers.
@@ -292,7 +292,7 @@ Today is Mon 23 Nov 2026. Deadline: 23:59 UTC Sat 5 Dec 2026. Plan to finish on 
 | M2a Escrow skeleton | Foundry project, pinned OZ; deposit/seal/reveal/refund/withdraw with events; unit tests; solhint | **Thu 26 Nov** (brief: "M1 ready") |
 | M2b Escrow complete | quote signature, EIP-3009 deposit, pause; fuzz and invariant tests; JSON vectors shared with the core | Sat 28 Nov |
 | M3 Oracle | Solidity round-proof library + bounds; labelled `MockAggregatorV3`; TS price reader with staleness and bounds; fail-closed tests | Sat 28 Nov |
-| M4 Base adapter | viem `ChainAdapter`; tests against a local anvil chain (no RPC keys); deploy script and runbook **for Patrick to run** | Sun 29 Nov |
+| M4 Base adapter | viem `ChainAdapter`, including the TS price reader (round proofs with the core's staleness and bounds checks); tests against a local anvil chain (no RPC keys); deploy script and runbook **for Patrick to run** | Sun 29 Nov |
 | M5 x402 server | geo + attestation middleware with tests; 402 quote; deposit relay; on-chain receipt check; status API | Tue 1 Dec |
 | M6 Seller agent | dry-run by default; CSPRNG salt; local gitignored opening store; `--live` testnet only | Tue 1 Dec |
 | M7 Web + docs | buy flow, receipt, settlement, notice, verbatim disclaimer, "MOCK FEED" label; README; `DEMO.md` script | **Wed 2 Dec** (MVP feature-complete) |
@@ -323,6 +323,7 @@ General:
 | `security.yml` | gitleaks over the full git history (`--redact --exit-code 1`); `semgrep scan --error` with `p/default`, `p/secrets` and the registry's Solidity rules (`p/smart-contracts`) | PR #0 |
 | `ci.yml`: TypeScript | `prettier --check`; eslint (typescript-eslint strict-type-checked); `tsc --noEmit` strict with `noUncheckedIndexedAccess`; vitest + v8 coverage. **Fails below 90% lines in `packages/core`** and 80% in `apps/x402-server` | M1 (live; the x402-server threshold arrives with M5) |
 | `ci.yml`: contracts | `forge fmt --check`; solhint; `forge build --sizes`; `forge test` (CI profile: fuzz 2000 runs, invariants 256 × 100); `forge coverage --report lcov` plus a check that **fails below 90% lines** on `contracts/src` (mocks excluded) | M2a (live); invariant tests live since M2b |
+| `ci.yml`: adapter | `pnpm test:anvil`: the Base adapter's unit and integration tests against a local anvil chain, deployed by `contracts/script/Deploy.s.sol` with anvil's unlocked dev accounts (no keys, no RPC endpoints); the generated ABI must match the Foundry build. **Fails below 90% lines in `packages/adapter-base/src`** | M4 |
 | `ci.yml`: claims | test that the disclaimer is verbatim in the README and the UI; banned-phrase check over README, UI and `docs/submission` | M1 / M7 |
 
 Invariant tests (M2b): every deposit ends in exactly one of paid or refunded, and the escrow's USDC balance
