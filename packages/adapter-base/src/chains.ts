@@ -25,8 +25,10 @@ export const BASE_SEPOLIA_PUBLIC_RPC = 'https://sepolia.base.org';
 
 export class ChainNotAllowedError extends Error {
   override readonly name = 'ChainNotAllowedError';
-  constructor(readonly chainId: number) {
+  readonly chainId: number;
+  constructor(chainId: number) {
     super(`chain ${chainId} is not allowed: this adapter only runs on Base Sepolia (84532) or a local anvil (31337)`);
+    this.chainId = chainId;
   }
 }
 
