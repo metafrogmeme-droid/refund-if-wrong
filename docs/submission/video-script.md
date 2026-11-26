@@ -2,7 +2,7 @@
 
 > Hackathon demo on Base Sepolia with test USDC only. Calls are demo outputs, not investment advice or a recommendation to trade. Not available to US persons. Unaudited.
 
-**Draft only. Nothing has been recorded, posted or submitted.** Patrick records the video (for example on Loom), with his explicit yes. It goes into the X post (`x-post.md`), which the Quest requires to include "a video demo of the project explaining how it works" (Official Rules section 5).
+**Draft only. Nothing has been recorded, posted or submitted.** Patrick records the video on Loom, with his explicit yes. Its Loom link goes into the X post (`x-post.md`), which the Quest requires to include "a video demo of the project explaining how it works" (Official Rules section 5).
 
 - **Length:** about three minutes. `test/submission.test.ts` keeps the narration within 450 words, which is three minutes at 150 words a minute.
 - **Each scene has two parts:**

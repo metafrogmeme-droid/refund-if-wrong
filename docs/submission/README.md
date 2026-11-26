@@ -21,7 +21,7 @@ Sources: the [Quest Page](https://www.base.org/stocksmaxxing) and the [Official 
   2. the official Submission Form linked on the Quest Page, with the X post's link, the track and anything else the form asks.
 
   A Submission is complete only when the form is received.
-- **Deadline:** the Quest Period is 5 Nov to 12 Dec 2026, and the Quest Page says to submit by 23:59 UTC on 12 Dec 2026. **The brief says 5 Dec.** The plan keeps 5 Dec as the target until Patrick decides (open question 16 in `docs/PLAN.md`).
+- **Deadline:** the Quest Period is 5 Nov to 12 Dec 2026, and the Quest Page says to submit by 23:59 UTC on 12 Dec 2026. The brief says 5 Dec. **Decided on 26 Nov 2026: 5 Dec stays the target**, so the Quest's own deadline is a week of slack, not the plan (open question 16 in `docs/PLAN.md`).
 - **Track:** Agentic Stock Finance: "Build agents that research, earn or trade around tokenized stocks in novel ways."
 - **Testnet:** Base testnet submissions are allowed and "will not be judged less favorably" (rules section 5).
 - **Registration** ("Apply Now") is not needed to submit, and nothing has been registered.
@@ -45,7 +45,7 @@ From `CLAUDE_BRIEF.md` section 10, with today's status:
 - [ ] **Deploy** on Base Sepolia with `docs/DEPLOY.md`: step 0 (the read-only USDC check), the dry run, then the deploy. Not done: nothing is deployed.
 - [ ] **Decide the two parked questions the live demo needs:** demo key delivery, and the recording host's geo source (`docs/DEMO.md`). Until then, `video-script.md` has a local cut.
 - [ ] **Record** the video from `video-script.md`.
-- [ ] **Post** on X from `x-post.md`, with the video, tagging @buildonbase.
+- [ ] **Post** on X from `x-post.md`: Version A, the standard post with the Loom link, tagging @buildonbase (decided on 26 Nov 2026).
 - [ ] **Submit** the form from `form.md`, with the X post's link and the track.
 - [ ] **Repo link:** GitHub reports the repo as public, while the brief says private (open question 1). Linking it is Patrick's call.
 - [ ] **Eligibility:** 18+, not OFAC-sanctioned; Patrick confirms the Team Representative.
@@ -58,6 +58,6 @@ From `CLAUDE_BRIEF.md` section 10, with today's status:
 - the disclaimer, verbatim;
 - no banned claims (the list is in `test/claims.test.ts`), including claimed endorsement;
 - no email addresses and no 32-byte hex values (keys or hashes);
-- every X post draft carries the disclaimer, tags @buildonbase and links the video, and the standard post fits X's 280 characters (each link counts as 23);
+- the X post (Version A) carries the disclaimer and @buildonbase, links only the Loom video, and fits X's 280 characters (the link counts as 23);
 - the video script shows the disclaimer at the start and the end, and its narration fits in three minutes;
 - the form names the track and says what was built during the Quest Period.

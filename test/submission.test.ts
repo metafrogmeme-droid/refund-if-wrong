@@ -51,33 +51,25 @@ describe('xLength', () => {
 
 describe('docs/submission/x-post.md', () => {
   const drafts = posts(read('docs/submission/x-post.md'));
+  // Patrick chose Version A, the standard post with the Loom link, on 26 Nov 2026.
+  const post = drafts[0];
 
-  it('offers a standard post and a long post', () => {
-    expect(drafts.map((p) => p.kind).sort()).toEqual(['long', 'standard']);
+  it('holds exactly one post: the standard one (Version A)', () => {
+    expect(drafts.map((p) => p.kind)).toEqual(['standard']);
   });
 
-  it.each(drafts.map((p) => [p.kind, p] as const))(
-    'the %s post carries the disclaimer verbatim, tags @buildonbase and links the video',
-    (_kind, post) => {
-      expect(squash(post.text)).toContain(DISCLAIMER);
-      expect(post.text).toContain('@buildonbase');
-      expect(post.text).toMatch(VIDEO_LINK);
-    },
-  );
-
-  it('the standard post fits X’s 280-character limit', () => {
-    for (const post of drafts.filter((p) => p.kind === 'standard')) {
-      expect(xLength(post.text)).toBeLessThanOrEqual(280);
-    }
+  it('carries the disclaimer verbatim and tags @buildonbase', () => {
+    expect(squash(post?.text ?? '')).toContain(DISCLAIMER);
+    expect(post?.text).toContain('@buildonbase');
   });
 
-  it('the long post fits X’s long-post limit and says how the refund works and where prices come from', () => {
-    for (const post of drafts.filter((p) => p.kind === 'long')) {
-      expect(xLength(post.text)).toBeLessThanOrEqual(25_000);
-      expect(post.text).toContain('Refund rule enforced by the escrow contract on testnet');
-      expect(post.text).toMatch(/mock feed/i);
-      expect(post.text).toMatch(/synthetic prices/i);
-    }
+  it('links the video on Loom, and nothing else', () => {
+    expect(post?.text).toMatch(VIDEO_LINK);
+    expect(post?.text.match(LINK)).toHaveLength(1);
+  });
+
+  it('fits X’s 280-character limit, with the link counted as 23', () => {
+    expect(xLength(post?.text ?? 'x'.repeat(281))).toBeLessThanOrEqual(280);
   });
 });
 

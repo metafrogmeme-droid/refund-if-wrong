@@ -289,6 +289,8 @@ interface ChainAdapter {
 ## 11. Milestones (each a small draft PR)
 
 Today is Mon 23 Nov 2026. Deadline: 23:59 UTC Sat 5 Dec 2026. Plan to finish on 5 Dec.
+The Quest Page (read 26 Nov 2026) gives 23:59 UTC Sat 12 Dec 2026 as the official deadline. Patrick decided on 26 Nov
+to keep 5 Dec as the target (open question 16).
 
 | PR | Scope | Target |
 |---|---|---|
@@ -391,7 +393,8 @@ always covers open deposits plus credited balances.
     the brief's summary (track, required tags, network, Quest Period dates)?
     **Read on 26 Nov 2026** (the Quest Page and the Official Rules, read only; details in `docs/submission/README.md`):
     - **Deadline:** the Quest Period runs 5 Nov to 12 Dec 2026, and the Quest Page says to submit by 23:59 UTC on
-      **12 Dec 2026**, not 5 Dec as in the brief. The plan keeps 5 Dec as the target until Patrick decides.
+      **12 Dec 2026**, not 5 Dec as in the brief. **Decided 26 Nov 2026: 5 Dec stays the target.**
+    - **X post: decided 26 Nov 2026.** Version A, one standard post with the Loom link (`docs/submission/x-post.md`).
     - **Unchanged:** the track (Agentic Stock Finance), the X post with a video demo tagging @buildonbase, the
       Submission Form with the post's link and the track, testnet allowed, and "what was built during the Quest
       Period" on the form.

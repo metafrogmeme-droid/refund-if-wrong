@@ -15,7 +15,7 @@
 | Project name | Refund-if-Wrong Signals |
 | Track | Agentic Stock Finance |
 | X post link | (filled in after Patrick posts from `x-post.md`) |
-| Demo video | (the video's link, or "attached to the X post") |
+| Demo video | (the Loom link, the same one as in the X post) |
 | Repository | `https://github.com/metafrogmeme-droid/refund-if-wrong`, if Patrick agrees to link it (GitHub reports the repo as public; open question 1) |
 | Network | Base Sepolia, the Base testnet (rules section 5: testnet submissions are not judged less favourably) |
 | Contract addresses | (from `deployments/base-sepolia.json` after Patrick's deploy; nothing is deployed yet) |
