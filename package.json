@@ -12,11 +12,12 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint .",
-    "typecheck": "tsc -p packages/core/tsconfig.json --noEmit && tsc -p packages/core/test/tsconfig.json && tsc -p packages/adapter-base/tsconfig.json --noEmit && tsc -p packages/adapter-base/test/tsconfig.json && tsc -p apps/x402-server/tsconfig.json --noEmit && tsc -p apps/x402-server/test/tsconfig.json && tsc -p apps/seller-agent/tsconfig.json --noEmit && tsc -p apps/seller-agent/test/tsconfig.json && tsc -p tsconfig.json",
+    "typecheck": "tsc -p packages/core/tsconfig.json --noEmit && tsc -p packages/core/test/tsconfig.json && tsc -p packages/adapter-base/tsconfig.json --noEmit && tsc -p packages/adapter-base/test/tsconfig.json && tsc -p apps/x402-server/tsconfig.json --noEmit && tsc -p apps/x402-server/test/tsconfig.json && tsc -p apps/seller-agent/tsconfig.json --noEmit && tsc -p apps/seller-agent/test/tsconfig.json && tsc -p apps/web/tsconfig.json --noEmit && tsc -p apps/web/test/tsconfig.json && tsc -p tsconfig.json",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "vectors": "node packages/core/test/gen-vectors.ts",
-    "test:anvil": "vitest run --config vitest.anvil.config.ts --coverage"
+    "test:anvil": "vitest run --config vitest.anvil.config.ts --coverage",
+    "build:web": "pnpm --filter @riw/web build"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

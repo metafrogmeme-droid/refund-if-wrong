@@ -9,6 +9,8 @@ export interface ServerConfig {
   /** Addresses only (deployments/<chain>.json). Never a key. */
   deployment: Deployment;
   rpcUrl: string;
+  /** The buyer page directory (apps/web, after `pnpm build:web`). Unset: no page, API only. */
+  webDir?: string;
 }
 
 function integer(value: string | undefined, name: string, fallback: number, min: number, max: number): number {
@@ -62,5 +64,6 @@ export function loadConfig(env: Record<string, string | undefined>, readText: (p
     },
     deployment,
     rpcUrl,
+    ...(env.WEB_DIR !== undefined && env.WEB_DIR !== '' ? { webDir: env.WEB_DIR } : {}),
   };
 }

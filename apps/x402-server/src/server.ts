@@ -85,6 +85,7 @@ export async function startServer(config: ServerConfig, wallets?: ServerWallets)
     status: adapter,
     chain: caip2(chain.id),
     ...(paid === undefined ? {} : { paid }),
+    ...(config.webDir === undefined ? {} : { webDir: config.webDir }),
   });
 
   const server = await new Promise<ReturnType<typeof serve>>((resolve) => {

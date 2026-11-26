@@ -1,0 +1,64 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+body {
+  margin: 0 auto;
+  max-width: 46rem;
+  padding: 1rem;
+}
+
+header {
+  border: 2px solid currentColor;
+  border-radius: 0.5rem;
+  padding: 0.5rem 1rem;
+}
+
+.notice {
+  font-size: 1.1rem;
+}
+
+.mock,
+.mock-label {
+  font-weight: 600;
+}
+
+.attest {
+  display: block;
+  margin: 0.75rem 0;
+}
+
+.error {
+  color: #b00020;
+}
+
+code {
+  overflow-wrap: anywhere;
+}
+
+dl {
+  display: grid;
+  gap: 0.25rem 1rem;
+  grid-template-columns: max-content 1fr;
+}
+
+dt {
+  font-weight: 600;
+}
+
+dd {
+  margin: 0;
+}
+
+button {
+  font: inherit;
+  padding: 0.4rem 1rem;
+}
+
+footer {
+  border-top: 1px solid currentColor;
+  font-size: 0.9rem;
+  margin-top: 2rem;
+}
