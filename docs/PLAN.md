@@ -329,7 +329,7 @@ General:
 | `ci.yml`: TypeScript | `prettier --check`; eslint (typescript-eslint strict-type-checked); `tsc --noEmit` strict with `noUncheckedIndexedAccess`; vitest + v8 coverage. **Fails below 90% lines in `packages/core`** and 80% in `apps/x402-server` | M1 (live; the x402-server threshold live since M5a) |
 | `ci.yml`: contracts | `forge fmt --check`; solhint; `forge build --sizes`; `forge test` (CI profile: fuzz 2000 runs, invariants 256 × 100); `forge coverage --report lcov` plus a check that **fails below 90% lines** on `contracts/src` (mocks excluded) | M2a (live); invariant tests live since M2b |
 | `ci.yml`: adapter | `pnpm test:anvil`: the Base adapter's unit and integration tests against a local anvil chain, deployed by `contracts/script/Deploy.s.sol` with anvil's unlocked dev accounts (no keys, no RPC endpoints); the generated ABI must match the Foundry build. **Fails below 90% lines in `packages/adapter-base/src`** | M4 |
-| `ci.yml`: claims | test that the disclaimer is verbatim in the README and the UI; banned-phrase check over README, UI and `docs/submission` | M1 / M7 |
+| `ci.yml`: claims | test that the disclaimer is verbatim in the README and the UI; banned-phrase check over README, UI and `docs/submission`; X post drafts postable as written (`test/submission.test.ts`) | M1 / M7; `docs/submission` since the drafts |
 
 Invariant tests (M2b): every deposit ends in exactly one of paid or refunded, and the escrow's USDC balance
 always covers open deposits plus credited balances.
@@ -389,3 +389,15 @@ always covers open deposits plus credited balances.
     - Or should everything stay on `humanoid-traders/dreamy-darwin-7iatnh`?
 16. **Quest rules:** the quest pages could not be reached from the build environment. Has anything changed from
     the brief's summary (track, required tags, network, Quest Period dates)?
+    **Read on 26 Nov 2026** (the Quest Page and the Official Rules, read only; details in `docs/submission/README.md`):
+    - **Deadline:** the Quest Period runs 5 Nov to 12 Dec 2026, and the Quest Page says to submit by 23:59 UTC on
+      **12 Dec 2026**, not 5 Dec as in the brief. The plan keeps 5 Dec as the target until Patrick decides.
+    - **Unchanged:** the track (Agentic Stock Finance), the X post with a video demo tagging @buildonbase, the
+      Submission Form with the post's link and the track, testnet allowed, and "what was built during the Quest
+      Period" on the form.
+    - **Not published yet:** the Submission Form's questions (the Quest Page links only the "Apply Now" registration
+      form, which is not needed to submit) and the judging criteria.
+    - **Rules numbering:** the licence is now section 11, and section 10 is Prizes. The brief's checklist says
+      "sections 10 and 15".
+    - **Not evaluated:** the Quest Page links a "Tokenized Stocks API" for tokenized-stock reference values. The demo
+      keeps the labelled mock feed (question 2).
