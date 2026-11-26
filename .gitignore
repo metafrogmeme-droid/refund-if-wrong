@@ -23,6 +23,8 @@ id.json
 wallet*.json
 keys/
 secrets/
+# seller agent state: openings (salts) stay local until reveal; never committed
+.seller/
 # third-party data a human downloads (DB-IP Lite country database, CC BY 4.0); never committed
 dbip-*.csv
 dbip-*.csv.gz

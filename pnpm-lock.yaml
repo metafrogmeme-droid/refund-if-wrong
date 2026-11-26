@@ -39,6 +39,18 @@ importers:
         specifier: 5.1.0
         version: 5.1.0(@types/node@22.20.5)(@vitest/coverage-v8@5.1.0)(vite@8.3.8(@types/node@22.20.5))
 
+  apps/seller-agent:
+    dependencies:
+      '@riw/adapter-base':
+        specifier: workspace:*
+        version: link:../../packages/adapter-base
+      '@riw/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      viem:
+        specifier: 2.57.17
+        version: 2.57.17(typescript@6.0.3)
+
   apps/x402-server:
     dependencies:
       '@hono/node-server':

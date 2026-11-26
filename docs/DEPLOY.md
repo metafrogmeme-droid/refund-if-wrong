@@ -188,6 +188,26 @@ cast call 0xFeed "description()(string)" --rpc-url https://sepolia.base.org
 
 The first command should list the feed addresses. The second should print `MOCK FEED (synthetic, not market data): STOCK-A / USD`.
 
+## 8. Back up the seller's opening store
+
+The seller agent (`apps/seller-agent`) keeps each call's opening (feed, direction and salt) in `.seller/openings/`, one `0600` file per call.
+
+- **Why it matters:** the salt exists nowhere else. If the store is lost, those calls cannot be revealed, and their buyers are refunded after `revealBy`.
+- **Decided on 25 Nov 2026:** a local backup by Patrick is enough for the demo.
+
+**How to back it up.** After each seal, or at least before stopping the agent, copy the store to a second local location that only you control, keeping its permissions:
+
+```bash
+mkdir -p -m 700 ~/riw-backups && cp -a .seller/openings ~/riw-backups/openings-$(date -u +%Y%m%dT%H%M%SZ)
+```
+
+**Handle it like a secret until the calls are revealed.** An opening gives the call away before reveal (threat model T7).
+- Never commit a backup.
+- Never put one in a synced or shared folder, a chat or a screenshot.
+- Delete old backups once their calls are settled.
+
+**How to restore:** copy the missing `<callId>.json` files back into `.seller/openings/`, keeping mode `0600`. The agent never overwrites an opening, and it checks each one against the on-chain commitment before it reveals.
+
 ## If something is wrong
 
 - **Testnet contracts cannot be removed.** Deploy again and record the new addresses; nothing else depends on the old ones.
