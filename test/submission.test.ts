@@ -117,4 +117,20 @@ describe('every submission draft', () => {
   it.each(files)('%s says it is a draft and that nothing has been posted or submitted', (path) => {
     expect(read(path)).toMatch(/\*\*Drafts? only\./);
   });
+
+  // The repo is private (it was public at creation on 22 Nov 2026). Making it public needs Patrick's yes (brief
+  // section 10), so no draft may say it is public.
+  const PUBLIC_REPO = [/\bis public\b/i, /\breports?\b[^.\n]*\bas public\b/i];
+
+  it.each(files)('%s does not say the repo is public', (path) => {
+    const text = read(path);
+    for (const pattern of PUBLIC_REPO) expect(text).not.toMatch(pattern);
+  });
+
+  it('the public-repo check catches both wordings, and allows saying what making it public needs', () => {
+    for (const claim of ['The repo is public.', 'GitHub reports the repo as public.']) {
+      expect(PUBLIC_REPO.some((p) => p.test(claim))).toBe(true);
+    }
+    expect(PUBLIC_REPO.some((p) => p.test('Linking it means making it public, which needs a yes.'))).toBe(false);
+  });
 });

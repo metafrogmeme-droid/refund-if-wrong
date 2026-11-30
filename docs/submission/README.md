@@ -47,7 +47,7 @@ From `CLAUDE_BRIEF.md` section 10, with today's status:
 - [ ] **Record** the video from `video-script.md`.
 - [ ] **Post** on X from `x-post.md`: Version A, the standard post with the Loom link, tagging @buildonbase (decided on 26 Nov 2026).
 - [ ] **Submit** the form from `form.md`, with the X post's link and the track.
-- [ ] **Repo link:** GitHub reports the repo as public, while the brief says private (open question 1). Linking it is Patrick's call.
+- [ ] **Repo link:** the repo is private; linking it means making it public, which needs Patrick's yes (brief section 10).
 - [ ] **Eligibility:** 18+, not OFAC-sanctioned; Patrick confirms the Team Representative.
 - [ ] **The disclaimer** is in the post, the video, the repo and the UI. Repo and UI: done, and checked by `test/claims.test.ts`.
 - [ ] **Patrick reads the Official Rules,** in particular the licence (section 11) and the arbitration agreement (section 15 and Appendix 1). The brief's "sections 10 and 15" predates the current numbering: section 10 is now Prizes.
@@ -60,4 +60,5 @@ From `CLAUDE_BRIEF.md` section 10, with today's status:
 - no email addresses and no 32-byte hex values (keys or hashes);
 - the X post (Version A) carries the disclaimer and @buildonbase, links only the Loom video, and fits X's 280 characters (the link counts as 23);
 - the video script shows the disclaimer at the start and the end, and its narration fits in three minutes;
-- the form names the track and says what was built during the Quest Period.
+- the form names the track and says what was built during the Quest Period;
+- no draft calls the repo public: it is private, and making it public needs Patrick's yes.

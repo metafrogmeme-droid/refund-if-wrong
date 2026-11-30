@@ -351,8 +351,9 @@ always covers open deposits plus credited balances.
 
 **Answered on 25 Nov 2026:** a local backup of the seller agent's opening store, kept by Patrick, is enough for the demo (`DEPLOY.md` step 8).
 
-1. **Repo visibility:** GitHub reports `refund-if-wrong` as **public**. The brief says private, and making it
-   public needs Patrick's yes. Is that intended? Nothing has been changed.
+1. **Repo visibility:** `refund-if-wrong` is **private** now, as the brief says (GitHub, checked 30 Nov 2026). It was
+   public at creation on 22 Nov and has since been made private. Making it public for the submission (the repo
+   link in the form and the video) needs Patrick's yes (brief section 10).
 2. **Oracle:** I found no Base Sepolia stock feed from Chainlink (equity feeds are on Base mainnet), and Pyth's
    Hermes now needs an API key. Which option?
    - (a) A clearly labelled mock stock feed. This is the proposal.
@@ -378,7 +379,7 @@ always covers open deposits plus credited balances.
     - Does "compatible with Proof of Call / HashKey Seal" mean byte-identical to the PoC commitment for EVM
       values (proposal)?
     - May MIT code from the private `proof-of-call` repo be copied into this repo with attribution? This repo
-      is currently public.
+      is private now (question 1), but would become public if Patrick links it in the submission.
 13. **Ticker labels:** real tickers marked as mock (e.g. "AAPL (mock feed)"), or neutral labels ("STOCK-A"),
     so nothing suggests a link to an issuer (rules 6.7)?
 14. **Keys and deploys:** who generates and holds the Base Sepolia test keys (seller, quote signer, feed pusher,
