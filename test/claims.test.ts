@@ -13,7 +13,23 @@ describe('honesty and claims rules (CLAUDE_BRIEF.md section 8)', () => {
     expect(normalise(read('CLAUDE_BRIEF.md'))).toContain(DISCLAIMER);
   });
 
-  it.each(['README.md', 'docs/PLAN.md', 'docs/THREAT_MODEL.md', 'docs/DEMO.md', 'apps/web/index.html'])(
+  // The submission drafts (video script, X post, form): every file, including any added later.
+  const submission = readdirSync(new URL('docs/submission/', root))
+    .filter((f) => f.endsWith('.md'))
+    .map((f) => `docs/submission/${f}`);
+
+  it('the submission drafts exist', () => {
+    expect(submission).toEqual(
+      expect.arrayContaining([
+        'docs/submission/README.md',
+        'docs/submission/video-script.md',
+        'docs/submission/x-post.md',
+        'docs/submission/form.md',
+      ]),
+    );
+  });
+
+  it.each(['README.md', 'docs/PLAN.md', 'docs/THREAT_MODEL.md', 'docs/DEMO.md', 'apps/web/index.html', ...submission])(
     '%s carries the disclaimer verbatim',
     (path) => {
       expect(normalise(read(path))).toContain(DISCLAIMER);
@@ -27,13 +43,29 @@ describe('honesty and claims rules (CLAUDE_BRIEF.md section 8)', () => {
     expect(shell).toContain('IP geolocation by DB-IP');
   });
 
-  // Files where marketing-style claims could appear: docs, the page shell and every web source file.
-  // docs/submission is added when the submission drafts are written.
+  // Files where marketing-style claims could appear: docs, the page shell, every web source file and every
+  // submission draft.
   const webSources = readdirSync(new URL('apps/web/src/', root)).map((f) => `apps/web/src/${f}`);
-  const SCANNED = ['README.md', 'docs/DEMO.md', 'apps/web/index.html', ...webSources];
-  const BANNED = [/guarantee/i, /profitable/i, /accurate/i, /hit[\s-]?rate/i, /wallet firewall/i];
+  const SCANNED = ['README.md', 'docs/DEMO.md', 'apps/web/index.html', ...webSources, ...submission];
+  const BANNED = [
+    /guarantee/i,
+    /profitable/i,
+    /accurate/i,
+    /hit[\s-]?rate/i,
+    /wallet firewall/i,
+    // Official Rules section 6: no claimed relationship with, or endorsement by, Base, Coinbase, a Partner, an
+    // issuer or a public company.
+    /endorsed by/i,
+    /backed by (?:base|coinbase)/i,
+    /partner(?:ed|ship)? with (?:base|coinbase)/i,
+    /official (?:base|coinbase)/i,
+  ];
   // Negated uses that state the rules themselves are allowed.
-  const ALLOWED = [/not a wallet firewall/gi, /no (?:performance or )?hit[\s-]?rate claims/gi];
+  const ALLOWED = [
+    /not a wallet firewall/gi,
+    /no (?:performance or )?hit[\s-]?rate claims/gi,
+    /not (?:affiliated with or )?endorsed by/gi,
+  ];
 
   it.each(SCANNED)('%s makes no banned claims', (path) => {
     let text = read(path);
@@ -41,9 +73,19 @@ describe('honesty and claims rules (CLAUDE_BRIEF.md section 8)', () => {
     for (const banned of BANNED) expect(text, `${path} matches ${banned}`).not.toMatch(banned);
   });
 
-  it('the banned-phrase check catches a claim', () => {
-    let text = 'Our agent is profitable and the refund is guaranteed.';
+  it.each([
+    'Our agent is profitable and the refund is guaranteed.',
+    'Endorsed by Base.',
+    'Built in partnership with Coinbase.',
+  ])('the banned-phrase check catches a claim: %s', (claim) => {
+    let text = claim;
     for (const allowed of ALLOWED) text = text.replace(allowed, '');
     expect(BANNED.some((b) => b.test(text))).toBe(true);
+  });
+
+  it('the banned-phrase check allows the negated statement', () => {
+    let text = 'Not affiliated with or endorsed by Base or Coinbase.';
+    for (const allowed of ALLOWED) text = text.replace(allowed, '');
+    expect(BANNED.some((b) => b.test(text))).toBe(false);
   });
 });

@@ -30,7 +30,8 @@ See:
 - `docs/THREAT_MODEL.md`: the threat model;
 - `docs/PROVENANCE.md`: reused code and dependencies;
 - `docs/DEPLOY.md`: the deploy runbook;
-- `docs/DEMO.md`: the demo script (a draft).
+- `docs/DEMO.md`: what the demo video needs before recording, and the local rehearsal;
+- `docs/submission/`: the drafts of the demo video script, the X post and the submission form. Nothing is posted or submitted.
 
 ## Repository map
 

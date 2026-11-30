@@ -289,6 +289,8 @@ interface ChainAdapter {
 ## 11. Milestones (each a small draft PR)
 
 Today is Mon 23 Nov 2026. Deadline: 23:59 UTC Sat 5 Dec 2026. Plan to finish on 5 Dec.
+The Quest Page (read 26 Nov 2026) gives 23:59 UTC Sat 12 Dec 2026 as the official deadline. Patrick decided on 26 Nov
+to keep 5 Dec as the target (open question 16).
 
 | PR | Scope | Target |
 |---|---|---|
@@ -329,7 +331,7 @@ General:
 | `ci.yml`: TypeScript | `prettier --check`; eslint (typescript-eslint strict-type-checked); `tsc --noEmit` strict with `noUncheckedIndexedAccess`; vitest + v8 coverage. **Fails below 90% lines in `packages/core`** and 80% in `apps/x402-server` | M1 (live; the x402-server threshold live since M5a) |
 | `ci.yml`: contracts | `forge fmt --check`; solhint; `forge build --sizes`; `forge test` (CI profile: fuzz 2000 runs, invariants 256 × 100); `forge coverage --report lcov` plus a check that **fails below 90% lines** on `contracts/src` (mocks excluded) | M2a (live); invariant tests live since M2b |
 | `ci.yml`: adapter | `pnpm test:anvil`: the Base adapter's unit and integration tests against a local anvil chain, deployed by `contracts/script/Deploy.s.sol` with anvil's unlocked dev accounts (no keys, no RPC endpoints); the generated ABI must match the Foundry build. **Fails below 90% lines in `packages/adapter-base/src`** | M4 |
-| `ci.yml`: claims | test that the disclaimer is verbatim in the README and the UI; banned-phrase check over README, UI and `docs/submission` | M1 / M7 |
+| `ci.yml`: claims | test that the disclaimer is verbatim in the README and the UI; banned-phrase check over README, UI and `docs/submission`; X post drafts postable as written (`test/submission.test.ts`) | M1 / M7; `docs/submission` since the drafts |
 
 Invariant tests (M2b): every deposit ends in exactly one of paid or refunded, and the escrow's USDC balance
 always covers open deposits plus credited balances.
@@ -349,8 +351,9 @@ always covers open deposits plus credited balances.
 
 **Answered on 25 Nov 2026:** a local backup of the seller agent's opening store, kept by Patrick, is enough for the demo (`DEPLOY.md` step 8).
 
-1. **Repo visibility:** GitHub reports `refund-if-wrong` as **public**. The brief says private, and making it
-   public needs Patrick's yes. Is that intended? Nothing has been changed.
+1. **Repo visibility:** `refund-if-wrong` is **private** now, as the brief says (GitHub, checked 30 Nov 2026). It was
+   public at creation on 22 Nov and has since been made private. Making it public for the submission (the repo
+   link in the form and the video) needs Patrick's yes (brief section 10).
 2. **Oracle:** I found no Base Sepolia stock feed from Chainlink (equity feeds are on Base mainnet), and Pyth's
    Hermes now needs an API key. Which option?
    - (a) A clearly labelled mock stock feed. This is the proposal.
@@ -376,7 +379,7 @@ always covers open deposits plus credited balances.
     - Does "compatible with Proof of Call / HashKey Seal" mean byte-identical to the PoC commitment for EVM
       values (proposal)?
     - May MIT code from the private `proof-of-call` repo be copied into this repo with attribution? This repo
-      is currently public.
+      is private now (question 1), but would become public if Patrick links it in the submission.
 13. **Ticker labels:** real tickers marked as mock (e.g. "AAPL (mock feed)"), or neutral labels ("STOCK-A"),
     so nothing suggests a link to an issuer (rules 6.7)?
 14. **Keys and deploys:** who generates and holds the Base Sepolia test keys (seller, quote signer, feed pusher,
@@ -389,3 +392,16 @@ always covers open deposits plus credited balances.
     - Or should everything stay on `humanoid-traders/dreamy-darwin-7iatnh`?
 16. **Quest rules:** the quest pages could not be reached from the build environment. Has anything changed from
     the brief's summary (track, required tags, network, Quest Period dates)?
+    **Read on 26 Nov 2026** (the Quest Page and the Official Rules, read only; details in `docs/submission/README.md`):
+    - **Deadline:** the Quest Period runs 5 Nov to 12 Dec 2026, and the Quest Page says to submit by 23:59 UTC on
+      **12 Dec 2026**, not 5 Dec as in the brief. **Decided 26 Nov 2026: 5 Dec stays the target.**
+    - **X post: decided 26 Nov 2026.** Version A, one standard post with the Loom link (`docs/submission/x-post.md`).
+    - **Unchanged:** the track (Agentic Stock Finance), the X post with a video demo tagging @buildonbase, the
+      Submission Form with the post's link and the track, testnet allowed, and "what was built during the Quest
+      Period" on the form.
+    - **Not published yet:** the Submission Form's questions (the Quest Page links only the "Apply Now" registration
+      form, which is not needed to submit) and the judging criteria.
+    - **Rules numbering:** the licence is now section 11, and section 10 is Prizes. The brief's checklist says
+      "sections 10 and 15".
+    - **Not evaluated:** the Quest Page links a "Tokenized Stocks API" for tokenized-stock reference values. The demo
+      keeps the labelled mock feed (question 2).

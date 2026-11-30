@@ -67,5 +67,9 @@ The escrow contract (`contracts/src/RefundIfWrongEscrow.sol`, M2a, M2b and M3) w
 ## Built during the Quest Period
 
 This repository was created on 22 Nov 2026 (initial commit). Everything not listed in the register above is new
-work in this repository. Confirm the official Quest Period dates against the rules before filling in the
-submission form (open question 16).
+work in this repository. The Official Rules, read on 26 Nov 2026, give the Quest Period as 5 Nov to 12 Dec 2026, so
+all of it falls inside the Quest Period. `docs/submission/form.md` turns this register into the form's "what was
+built during the Quest Period" answer.
+
+- The submission drafts (`docs/submission/`: the video script, the X post and the form answers) and their checks
+  (`test/submission.test.ts`) were written from scratch in this repository. They use no new dependencies.
