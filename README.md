@@ -4,7 +4,7 @@ A stock agent sells sealed tokenized-stock calls per call in test USDC over x402
 
 > Hackathon demo on Base Sepolia with test USDC only. Calls are demo outputs, not investment advice or a recommendation to trade. Not available to US persons. Unaudited.
 
-**Status:** M1 to M5 are merged: the core, the escrow contract, price settlement against a clearly labelled mock feed, the Base Sepolia adapter with its deploy script and runbook, and the x402 server. In review: M6, the seller agent stub (dry run by default), and M7, the buyer page and docs. **Nothing is deployed.** A deploy is run by Patrick with `docs/DEPLOY.md`, starting with step 0 (a read-only USDC check) and a dry run.
+**Status:** M1 to M7 are merged: the core, the escrow contract, price settlement against a clearly labelled mock feed, the Base Sepolia adapter with its deploy script and runbook, the x402 server, the seller agent stub (dry run by default), and the buyer page with its docs. **Nothing is deployed.** A deploy is run by Patrick with `docs/DEPLOY.md`, starting with step 0 (a read-only USDC check) and a dry run.
 
 ## How it works
 
