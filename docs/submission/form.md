@@ -52,17 +52,10 @@ Refund-if-Wrong Signals lets a buyer, a person or an agent, pay for one sealed c
 
 ## Entry path: Build Something New
 
-The Quest Page gives two ways in under "Who Can Enter" (read again on 6 Dec 2026). They are entry paths, not tracks: the track is Agentic Stock Finance.
+The Quest Page lists the entry paths under "Who Can Enter" (read again on 6 Dec 2026). An entry path is not a track: the track is Agentic Stock Finance. The wording below was approved on 6 Dec 2026.
 
-- **This entry takes "Build Something New":** "Ship a new tokenized-stock product on Base: an app, agent, community, or financial tool. Launching a token is optional."
+- **This entry takes "Build Something New":** "Ship a new tokenized-stock product on Base: an app, agent, community, or financial tool."
   - Refund-if-Wrong Signals is a new product, written during the Quest Period (next section).
-  - The project has no token: it launches none, sells none and promotes none. The only token in it is the test USDC a buyer pays with.
-- **Not "Grow What You've Launched":** that path asks "Launched a token between August 5 and November 4?".
-- **$RCLAW (disclosure):** the team's token $RCLAW has been minted but not launched, and this project does not use it.
-- **Our reading, for Patrick to confirm before he submits:**
-  - The Quest's FAQ says: "Any teams that have previously launched tokens are not eligible by default. Teams must ship a demonstrable stock-linked product or feature during the campaign."
-  - A token that is minted but not launched is not a launched token, so the team enters under Build Something New.
-  - Whether the Quest team reads "launched" the same way is theirs to say. Patrick decides whether to ask them first.
 
 ## What was built during the Quest Period
 
@@ -120,6 +113,5 @@ Nothing is deployed yet. Add the deploy date here once Patrick has deployed.
 - [ ] The form's real questions are mapped from these answers, and the Quest Page and the rules have been checked again.
 - [ ] The milestone table and the deploy status are up to date.
 - [ ] Patrick confirms eligibility (18+, not OFAC-sanctioned) and the Team Representative.
-- [ ] Patrick confirms the entry path (Build Something New) and the $RCLAW statement.
 - [ ] Patrick has read the Official Rules, in particular the licence (section 11) and the arbitration agreement (section 15 and Appendix 1).
 - [ ] Patrick says yes to submitting, in time for the form to be received by 23:59 UTC on 12 Dec 2026.

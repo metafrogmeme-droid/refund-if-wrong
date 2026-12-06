@@ -112,7 +112,7 @@ The core decides hit/miss from (call, price, time); adapters and contracts enfor
 - Draft PRs only. Never merge. No pushes to main after the initial commit.
 - No private keys, seed phrases or API keys in repo, logs or chat. No mainnet. No deploys a
   human did not run. No paid services. Testnet and test USDC only.
-- Commit author: HUMANOID-TRADERS <313699818+metafrogmeme-droid@users.noreply.github.com>
+- Commit author: HUMANOID-TRADERS <info@humanoid-traders.com>
 - Open questions go in the PR description under "Open questions".
 - Do not register, submit, post on X, or contact anyone.
 

@@ -53,13 +53,13 @@ On screen: the "How it works" list in `README.md`.
 
 ### 3. The gate (0:35 to 0:50)
 
-On screen: the page opened from a blocked or unknown location. The server answers 451 with the no-US notice, the disclaimer and the DB-IP credit. A browser on the recording machine itself is one such location.
+On screen: the page opened from a blocked or unknown location. The server answers 451 with the no-US notice, the disclaimer and the DB-IP credit. A browser on the recording machine itself, at `http://127.0.0.1:8402`, is one such location (`docs/DEMO.md` step 3).
 
 **Say:** The page is not available to US persons. From the US, a US territory or a location the server cannot verify, it answers 451 and shows this notice.
 
 ### 4. The page (0:50 to 1:05)
 
-On screen: the page from an allowed location, with the no-US notice, the disclaimer, the MOCK FEED notice and the mechanism. The browser has to be one that the host's stated country source can place (`docs/DEMO.md`).
+On screen: the page from an allowed location, with the no-US notice, the disclaimer, the MOCK FEED notice and the mechanism. The browser opens it through the public tunnel of `docs/DEMO.md` step 3, from a location that the stated country source places in an allowed country.
 
 **Say:** From an allowed location, the page shows the same notices. Prices come from a feed labelled MOCK FEED. These are synthetic prices, not market data.
 

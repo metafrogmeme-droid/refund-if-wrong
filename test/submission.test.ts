@@ -12,6 +12,19 @@ const LINK = /https?:\/\/\S+/g;
 const VIDEO_LINK = /https:\/\/www\.loom\.com\/share\/\S+/;
 
 /**
+ * Token wording the drafts leave out (decided on 6 Dec 2026): no token of the team's is named, and no token launch is
+ * mentioned. The first entry is the team's token, which no document names.
+ */
+const TOKEN_MENTIONS = [
+  /\$RCLAW\b|\bRCLAW\b/i,
+  /\blaunch(?:ed|es|ing)? (?:a |an |the |its |our |their |the team's )?tokens?\b/i,
+  /\btokens? (?:launch|sale|holders?)\b/i,
+  /\bminted\b/i,
+  /\b(?:our|the team's|the project's) tokens?\b/i,
+  /\bhas no token\b/i,
+];
+
+/**
  * X's weighted post length (twitter-text v3 rules): every link counts 23; a code point in the light ranges counts 1,
  * any other (CJK, emoji and so on) counts 2.
  */
@@ -138,11 +151,14 @@ describe('docs/submission/form.md', () => {
     expect(built).not.toMatch(/Add any later milestones/);
   });
 
-  it('gives the entry path as the Quest Page words it: Build Something New, with no token launched', () => {
-    expect(text).toContain('Build Something New');
-    expect(text).toMatch(/\$RCLAW[^.]*\bminted\b[^.]*\bnot launched\b/);
-    expect(text).toMatch(/has no token/);
-    expect(text).not.toMatch(/\b(?:we|team) (?:has |have )?launched (?:a|the|our) token\b/i);
+  it('gives the entry path in the wording approved on 6 Dec 2026: Build Something New, and no token mentioned', () => {
+    const entry = squash(form.split(/^## Entry path.*$/m)[1]?.split(/^## /m)[0] ?? '');
+    expect(text).toMatch(/\| Entry path \| Build Something New/);
+    expect(entry).toContain(
+      '"Ship a new tokenized-stock product on Base: an app, agent, community, or financial tool."',
+    );
+    expect(entry).toMatch(/a new product, written during the Quest Period/);
+    for (const mention of TOKEN_MENTIONS) expect(text, `${mention}`).not.toMatch(mention);
   });
 
   it('says testnet only and test funds only, in so many words', () => {
@@ -339,5 +355,88 @@ describe('every submission draft', () => {
       expect(PUBLIC_REPO.some((p) => p.test(claim))).toBe(true);
     }
     expect(PUBLIC_REPO.some((p) => p.test('Linking it means making it public, which needs a yes.'))).toBe(false);
+  });
+});
+
+describe('the decisions of 6 Dec 2026: country source, recording setup, form wording, commit author', () => {
+  const example = read('apps/x402-server/.env.example');
+  const settings = [...example.matchAll(/^([A-Z][A-Z0-9_]*)=(.*)$/gm)].map((m) => ({ name: m[1], value: m[2] }));
+
+  it('apps/x402-server/.env.example lists every setting of the server README, and no key', () => {
+    const running =
+      read('apps/x402-server/README.md')
+        .split(/^## Running it$/m)[1]
+        ?.split(/^## /m)[0] ?? '';
+    const table = [...running.matchAll(/^\| `([A-Z][A-Z0-9_]*)`(?: \/ `([A-Z][A-Z0-9_]*)`)? \|/gm)]
+      .flatMap((m) => [m[1], m[2]])
+      .filter((name) => name !== undefined);
+    expect(table.length).toBeGreaterThan(10);
+    expect(settings.map((s) => s.name).sort()).toEqual(table.filter((name) => name !== 'DEMO_SIGNING_KEY').sort());
+    // The key itself never goes in a settings file: only the path of its file, outside the repository.
+    expect(example).not.toMatch(/^\s*#?\s*DEMO_SIGNING_KEY=/m);
+    expect(example).not.toMatch(/[0-9a-f]{64}/i);
+    expect(example).not.toMatch(/[\w.%+-]+@[\w-]+\.[a-z]{2,}/i);
+  });
+
+  it('GEO_SOURCE is required with no default: empty in .env.example, and so documented in both READMEs', () => {
+    expect(settings.find((s) => s.name === 'GEO_SOURCE')?.value).toBe('');
+    for (const path of ['README.md', 'apps/x402-server/README.md']) {
+      const text = squash(read(path));
+      expect(text, path).toMatch(/`GEO_SOURCE` is required/);
+      expect(text, path).toContain('apps/x402-server/.env.example');
+    }
+  });
+
+  it('docs/DEMO.md states the recording setup: a public tunnel to a server on 127.0.0.1, behind the same gate', () => {
+    const demo = squash(read('docs/DEMO.md'));
+    expect(demo).toContain('cloudflared tunnel --url http://127.0.0.1:8402');
+    for (const setting of ['GEO_SOURCE=ip-database', 'TRUST_PROXY=1', 'HOST=127.0.0.1'])
+      expect(demo).toContain(setting);
+    expect(demo).toMatch(/Check before recording/);
+    expect(demo).toMatch(/stop the tunnel/i);
+    expect(demo).toMatch(/no bypass/i);
+  });
+
+  it('no document names the team token', () => {
+    const [team] = TOKEN_MENTIONS;
+    for (const path of markdown()) expect(read(path), path).not.toMatch(team ?? /./);
+  });
+
+  it.each(
+    readdirSync(new URL('docs/submission/', root))
+      .filter((f) => f.endsWith('.md'))
+      .map((f) => `docs/submission/${f}`),
+  )('%s mentions no token of the team and no token launch', (path) => {
+    const text = squash(read(path));
+    for (const mention of TOKEN_MENTIONS) expect(text, `${path} matches ${mention}`).not.toMatch(mention);
+  });
+
+  it('the token check catches the old wording, and allows the test USDC and tokenized stocks', () => {
+    for (const old of [
+      "the team's token $RCLAW has been minted but not launched",
+      'Launching a token is optional.',
+      'The project has no token: it launches none, sells none and promotes none.',
+      'Launched a token between August 5 and November 4?',
+      'Any teams that have previously launched tokens are not eligible by default.',
+    ]) {
+      expect(
+        TOKEN_MENTIONS.some((m) => m.test(old)),
+        old,
+      ).toBe(true);
+    }
+    for (const fine of [
+      'Ship a new tokenized-stock product on Base.',
+      "any token other than Circle's test USDC on Base Sepolia",
+      'the quoted amount of the quoted token',
+    ]) {
+      expect(
+        TOKEN_MENTIONS.some((m) => m.test(fine)),
+        fine,
+      ).toBe(false);
+    }
+  });
+
+  it('CLAUDE_BRIEF.md gives the commit author the commits use', () => {
+    expect(read('CLAUDE_BRIEF.md')).toContain('- Commit author: HUMANOID-TRADERS <info@humanoid-traders.com>');
   });
 });

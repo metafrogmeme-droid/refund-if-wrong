@@ -79,6 +79,24 @@ pnpm build:web
 
 `pnpm test:anvil` runs the adapter, the server's paid flow and the seller agent against a throwaway local anvil chain, deployed by the same deploy script. It needs Foundry and `forge build` in `contracts/`. It uses no stored key and no network: anvil's dev accounts sign, and one test generates a throwaway key when it runs.
 
+## Running the x402 server
+
+The server takes its settings from environment variables. `apps/x402-server/.env.example` lists every one, with no values and no key, and `apps/x402-server/README.md` ("Running it") explains each.
+
+- **`GEO_SOURCE` is required, with no default** (decided on 6 Dec 2026): `ip-database` with `GEO_DB_PATH`, or `edge-header` with `GEO_EDGE_HEADER`. Without it the server refuses to start, and no value switches the gate off.
+- **`DEPLOYMENT_FILE` is required too.** Nothing is deployed yet.
+- **To use the example,** copy it to `apps/x402-server/.env`, which is gitignored, fill it in, and load it from the repository root before starting:
+
+  ```bash
+  set -a; . apps/x402-server/.env; set +a
+  ```
+
+  ```bash
+  pnpm --filter @riw/x402-server start
+  ```
+
+- **The demo video** is recorded through a public tunnel to a server on `127.0.0.1` (`docs/DEMO.md` step 3).
+
 ## License
 
 MIT. See `LICENSE`.
