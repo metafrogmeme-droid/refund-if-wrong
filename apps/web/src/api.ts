@@ -38,6 +38,8 @@ export type PayOutcome =
   | { kind: 'already_paid'; callId: string }
   | { kind: 'blocked' }
   | { kind: 'attestation_required' }
+  /** The server stopped taking payments after the quote (paused, or at a limit). Nothing was relayed. */
+  | { kind: 'disabled' }
   | { kind: 'error'; message: string };
 
 export type StatusOutcome =
@@ -120,6 +122,8 @@ export async function submitPayment(fetch: Fetch, header: string): Promise<PayOu
       return { kind: 'blocked' };
     case 403:
       return { kind: 'attestation_required' };
+    case 503:
+      return { kind: 'disabled' };
     default:
       return { kind: 'error', message: errorOf(res.body) };
   }

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { LOCAL_CHAIN_ID, caip2, createBaseAdapter, escrowAbi, quoteTypedData } from '@riw/adapter-base';
 import { DEFAULT_TERMS, type Hex, randomSalt } from '@riw/core';
@@ -9,6 +10,8 @@ import { createApp } from './app.ts';
 import type { ServerConfig } from './config.ts';
 import { parseCountryCsv } from './geo/dbip.ts';
 import { createCountryResolver } from './geo/resolve.ts';
+import { RefusedError, type SigningGuard } from './limits.ts';
+import { checkPageNotice, noticeGuard } from './noticeCheck.ts';
 import { type PaidFlow, type QuoteSigner, createPaidFlow } from './paid.ts';
 
 export interface RunningServer {
@@ -18,13 +21,16 @@ export interface RunningServer {
 
 /**
  * What the paid flow needs. The server never creates these itself: whoever starts it decides how the keys are held.
- * `pnpm start` passes none, so the running server holds no key and quotes answer 503.
+ * `pnpm start` passes the demo signing key's wallets when one is configured (demoKey.ts, Base Sepolia only);
+ * otherwise it passes none, so the running server holds no key and quotes answer 503.
  */
 export interface ServerWallets {
   /** Signs quotes; must be the escrow's QUOTE_SIGNER (checked at startup). */
   quoteSigner: QuoteSigner;
   /** Sends the relayed deposits and pays their gas. */
   relayer: WalletClient<Transport, Chain, Account>;
+  /** The pause switch and the caps on those two keys (limits.ts). */
+  guard?: SigningGuard;
 }
 
 /** Quote seconds: a quote and the buyer's authorization stay valid this long. */
@@ -42,14 +48,31 @@ export function quoteSignerFromWallet(
   };
 }
 
+/** The page shell, or undefined when the directory has none yet (before `pnpm build:web`: the page answers 404). */
+function readShell(webDir: string): string | undefined {
+  try {
+    return readFileSync(join(webDir, 'index.html'), 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
 /** Starts the HTTP server. Without `wallets`, the chain client is read-only and the server holds no key. */
 export async function startServer(config: ServerConfig, wallets?: ServerWallets): Promise<RunningServer> {
-  const db = config.geo.dbPath === undefined ? undefined : parseCountryCsv(readFileSync(config.geo.dbPath, 'utf8'));
-  const resolveCountry = createCountryResolver({
-    ...(config.geo.edgeHeader === undefined ? {} : { edgeHeader: config.geo.edgeHeader }),
-    ...(db === undefined ? {} : { db }),
-    trustedProxies: config.geo.trustedProxies,
-  });
+  // The no-US notice check on the page, before anything else: a page shell that does not show the notice and the
+  // disclaimer is not served, so the server does not start with one. (The route checks again on every request.)
+  const shell = config.webDir === undefined ? undefined : readShell(config.webDir);
+  if (shell !== undefined) {
+    const check = checkPageNotice(shell);
+    if (check.verdict !== 'allowed') throw new RefusedError(check);
+  }
+
+  const { geo } = config;
+  const resolveCountry = createCountryResolver(
+    geo.source === 'ip-database'
+      ? { db: parseCountryCsv(readFileSync(geo.dbPath, 'utf8')), trustedProxies: geo.trustedProxies }
+      : { edgeHeader: geo.edgeHeader, trustedProxies: geo.trustedProxies },
+  );
 
   const chain: Chain = config.deployment.chainId === LOCAL_CHAIN_ID ? foundry : baseSepolia;
   const escrow = config.deployment.escrow;
@@ -77,6 +100,7 @@ export async function startServer(config: ServerConfig, wallets?: ServerWallets)
       signer: wallets.quoteSigner,
       now: async () => (await publicClient.getBlock({ blockTag: 'latest' })).timestamp,
       newQuoteId: randomSalt,
+      ...(wallets.guard === undefined ? {} : { guard: wallets.guard }),
     });
   }
 
@@ -89,7 +113,8 @@ export async function startServer(config: ServerConfig, wallets?: ServerWallets)
   });
 
   const server = await new Promise<ReturnType<typeof serve>>((resolve) => {
-    const s = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, () => {
+    // noticeGuard: no answer of the app leaves this server without the no-US notice and the disclaimer.
+    const s = serve({ fetch: noticeGuard(app.fetch), hostname: config.host, port: config.port }, () => {
       resolve(s);
     });
   });

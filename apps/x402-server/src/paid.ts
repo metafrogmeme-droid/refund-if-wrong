@@ -1,6 +1,7 @@
 import { AdapterError, type BaseAdapter, type QuoteMessage, quoteTypedData } from '@riw/adapter-base';
 import type { CallTerms, ChainRef, Hex, SignedQuote } from '@riw/core';
 import { recoverTypedDataAddress, verifyTypedData } from 'viem';
+import { type Check, RefusedError, type SigningGuard } from './limits.ts';
 import {
   type DecodedPayment,
   type PaymentRequirements,
@@ -12,8 +13,8 @@ import {
 } from './payment.ts';
 
 /**
- * Signs quotes as the escrow's QUOTE_SIGNER. Injected: this server never loads a key itself. In production it is
- * wired to a wallet only when Patrick decides how the quote key is held; tests use anvil's dev accounts.
+ * Signs quotes as the escrow's QUOTE_SIGNER. Injected: the paid flow never loads a key itself. The entry point wires
+ * it to the demo signing key (demoKey.ts, Base Sepolia only, behind the guard below); tests use anvil's dev accounts.
  */
 export interface QuoteSigner {
   readonly address: Hex;
@@ -52,6 +53,11 @@ export interface PaidFlowDeps {
   /** The chain's time (latest block): the escrow and the token both check block.timestamp. */
   now: () => Promise<bigint>;
   newQuoteId: () => Hex;
+  /**
+   * The limits on the key that signs and relays (limits.ts): asked right before a quote is signed and right before a
+   * deposit is relayed. Absent: this flow adds no limits of its own.
+   */
+  guard?: SigningGuard;
 }
 
 export interface Receipt {
@@ -70,9 +76,12 @@ export type PayResult =
   | { kind: 'invalid'; reason: string }
   | { kind: 'already_paid'; callId: Hex }
   | { kind: 'chain_unavailable' }
-  | { kind: 'receipt_mismatch' };
+  | { kind: 'receipt_mismatch' }
+  /** The guard did not allow the relay (the pause switch, or a cap). Nothing was sent to the chain. */
+  | { kind: 'refused'; check: Check };
 
 export interface PaidFlow {
+  /** Rejects with a RefusedError when the guard does not allow the quote; nothing is signed then. */
   quote(buyer: Hex): Promise<{ requirements: PaymentRequirements; callId: Hex }>;
   pay(payment: DecodedPayment): Promise<PayResult>;
 }
@@ -94,6 +103,9 @@ export function createPaidFlow(deps: PaidFlowDeps): PaidFlow {
       const quoteId = deps.newQuoteId();
       const expiry = (await deps.now()) + deps.quoteTtl;
       const message: QuoteMessage = { buyer, quoteId, expiry, terms: deps.terms };
+      // The guard is asked last, right before the key signs: a quote that failed earlier uses none of the day's total.
+      const admitted = deps.guard?.admitQuote(deps.terms.amount);
+      if (admitted !== undefined && admitted.verdict !== 'allowed') throw new RefusedError(admitted);
       const signed: SignedQuote = { ...message, signature: await deps.signer.sign(message) };
       const callId = adapter.callIdOf(buyer, quoteId);
       // EIP-3009 needs block.timestamp < validBefore; the escrow needs block.timestamp <= expiry. Same last second.
@@ -166,6 +178,10 @@ export function createPaidFlow(deps: PaidFlowDeps): PaidFlow {
       } catch {
         return unavailable;
       }
+
+      // Every check passed. The guard is the last word before the relayer's key sends anything.
+      const admitted = deps.guard?.admitRelay(quote.terms.amount);
+      if (admitted !== undefined && admitted.verdict !== 'allowed') return { kind: 'refused', check: admitted };
 
       let txHash: Hex;
       try {

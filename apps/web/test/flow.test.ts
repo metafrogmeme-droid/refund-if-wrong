@@ -139,6 +139,40 @@ describe('the buy flow', () => {
     await flow.quote();
     expect(flow.state.error).toMatch(/not taking payments/);
   });
+
+  it.each(['quotes_disabled', 'quotes_paused', 'quote_limit_reached'])(
+    'says the same, in plain words, whatever the reason the server gives (%s)',
+    async (code) => {
+      const req = await serverRequirements();
+      const { flow } = await ready({ srv: server(req, { quote: [503, { error: code }] }) });
+      await flow.connect();
+      flow.setAttested(true);
+      await flow.quote();
+      expect(flow.state).toMatchObject({
+        step: 'connected',
+        error: 'This server is not taking payments right now.',
+      });
+    },
+  );
+
+  it.each(['quotes_paused', 'quote_limit_reached'])(
+    'a payment the server no longer takes (%s): nothing was paid, and the page says so',
+    async (code) => {
+      const req = await serverRequirements();
+      const { flow } = await ready({
+        srv: server(req, { pay: [503, { error: code, detail: 'nothing was relayed' }] }),
+      });
+      await flow.connect();
+      flow.setAttested(true);
+      await flow.quote();
+      await flow.pay();
+      expect(flow.state).toMatchObject({
+        step: 'quoted',
+        receipt: null,
+        error: 'This server is not taking payments right now. Nothing was paid.',
+      });
+    },
+  );
 });
 
 describe('looking up a call', () => {
