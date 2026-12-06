@@ -133,9 +133,11 @@ describe('docs/submission/form.md', () => {
     expect(built).toMatch(/created on 22 Nov 2026/);
     expect(built).toMatch(/everything in it was written during the Quest Period/);
     // Every merged pull request is in the table, and the one that made this entry submission-ready.
-    for (let pr = 1; pr <= 14; pr++) expect(built, `PR #${pr}`).toMatch(new RegExp(`#${pr}\\b`));
+    for (let pr = 1; pr <= 15; pr++) expect(built, `PR #${pr}`).toMatch(new RegExp(`#${pr}\\b`));
     expect(built).toMatch(/\bR1\b/);
     expect(built).not.toMatch(/Add any later milestones/);
+    // A merged pull request has its merge date, not a reminder to add one (R1 was merged on 6 Dec 2026).
+    expect(built).not.toMatch(/add the merge date|in review since/i);
   });
 
   it('gives the entry path as the Quest Page words it: Build Something New, with no token launched', () => {

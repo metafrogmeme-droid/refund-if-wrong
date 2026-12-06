@@ -80,7 +80,7 @@ The Quest Period is 5 Nov to 12 Dec 2026 (Official Rules section 2). This reposi
 | M7, PR #11 | the buyer web page and the docs | 26 Nov 2026 |
 | Drafts, PRs #12 and #13 | the status lines; the drafts of the video script, the X post and this form, with their checks | 30 Nov 2026 |
 | CI, PR #14 | a manual trigger for the CI and security workflows | 4 Dec 2026 |
-| R1, PR #15 | submission readiness: the x402 server's demo signing key (Base Sepolia only, behind a pause switch and caps), the stated country source, the no-US notice check on the page and the API, and the dates moved to the Quest deadline | in review since 6 Dec 2026 (add the merge date) |
+| R1, PR #15 | submission readiness: the x402 server's demo signing key (Base Sepolia only, behind a pause switch and caps), the stated country source, the no-US notice check on the page and the API, and the dates moved to the Quest deadline | 6 Dec 2026 |
 
 Nothing is deployed yet. Add the deploy date here once Patrick has deployed.
 
