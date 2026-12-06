@@ -9,7 +9,8 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "start": "node --experimental-strip-types src/main.ts"
+    "start": "node --experimental-strip-types src/main.ts",
+    "demo-address": "node --experimental-strip-types src/main.ts address"
   },
   "dependencies": {
     "@hono/node-server": "1.19.18",

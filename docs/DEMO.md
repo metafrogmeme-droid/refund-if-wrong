@@ -11,15 +11,25 @@ The run sheet for the demo video: what has to be in place before recording, and 
 
 ## Before recording
 
+**The deadline:** the Submission Form has to be received by 23:59 UTC on Sat 12 Dec 2026 (00:59 CET on Sun 13 Dec), and the X post with the video has to be live before the form goes in.
+
 Each step needs a decision or an action by Patrick:
 
-1. **Deploy on Base Sepolia** with `docs/DEPLOY.md`: step 0 (the read-only USDC check), the dry run, the deploy (with Sourcify verification), then record `deployments/base-sepolia.json`.
-2. **Demo key delivery (parked).** Until it is decided:
-   - the x402 server answers `503` to quotes, because it has no quote signer or relayer;
-   - the seller agent's `--live` is refused.
+1. **Deploy on Base Sepolia** with `docs/DEPLOY.md`: step 0 (the read-only USDC check), the dry run, the deploy (with Sourcify verification), then record `deployments/base-sepolia.json`. The deploy's `QUOTE_SIGNER` is the demo signing key's address (step 2).
+2. **The demo signing key (decided on 6 Dec 2026).** The x402 server signs quotes and relays deposits with one throwaway key, on Base Sepolia (chain id 84532) only:
+   - **Where it lives:** in a file outside the repository that only its owner can read, named by `DEMO_SIGNING_KEY_FILE` (or in the variable `DEMO_SIGNING_KEY`). It is never committed, printed or logged. `docs/DEPLOY.md` step 1 has the commands.
+   - **What it holds:** test ETH for gas, and nothing else. It is its own account, one of the four in `docs/DEPLOY.md`: not the seller, the owner or the price pusher. The deploy script refuses a quote signer that is also the seller or the pusher.
+   - **Pause switch:** while the file named by `DEMO_PAUSE_FILE` exists, nothing is signed or relayed. `DEMO_PAUSED=1` starts paused.
+   - **Caps:** 1.00 test USDC per quote and 25.00 test USDC per UTC day. `DEMO_PER_QUOTE_CAP` and `DEMO_DAILY_CAP` can lower them, never raise them.
+   - **Every other chain is refused:** with the key configured, the server does not start on a deployment or an RPC that is not chain 84532, a local test chain included.
+   - **Without the key** the server holds none and answers `503` to quotes, as before.
 
-   Scenes 6 to 10 of the script (the quote to the settlement) need that decision. Until then, the page can be shown up to "This server is not taking payments right now", and the full flow can be shown from the local rehearsal below; the script's local cut does exactly that.
-3. **Geo-block for the recording host (parked).** Unknown locations, loopback included, get `451`. The host serving the page needs a country source: a DB-IP Lite file that contains its address, or a trusted edge header. There is no bypass switch.
+   The seller agent's `--live` is still parked: how the seller key is held was not part of this decision. Scenes 8 to 10 of the script (the seal, the reveal and the settlement) need it. Until then, the script's mixed cut shows those three steps on a local test chain, and says so.
+3. **The recording host's country source (decided on 6 Dec 2026).** The host that serves the page states where the geo gate gets a visitor's country from, in `GEO_SOURCE`. Nothing is inferred from other settings, and nothing is the default:
+   - `GEO_SOURCE=ip-database` with `GEO_DB_PATH`: the DB-IP Lite country file, looked up by the visitor's address. This is the source for the recording, unless the host sits behind an edge.
+   - `GEO_SOURCE=edge-header` with `GEO_EDGE_HEADER`: only behind Cloudflare or Vercel, which set the country header.
+
+   There is no bypass and no third value. Unknown locations, loopback included, still get `451`: a browser on the recording machine itself is turned away, which is scene 3. Scenes 4 to 7 need a browser that the stated source can place in an allowed country, so it has to reach the host over a public address, or through the edge. The server prints the stated source when it starts.
 4. **The seller's opening store** is backed up as in `docs/DEPLOY.md` step 8.
 5. **Timing.** The default horizon is 30 minutes, with reveal and settlement after it. Either record across that wait, or seal a call ahead of the recording and show its later steps.
 
@@ -30,9 +40,9 @@ The scenes are in [`docs/submission/video-script.md`](submission/video-script.md
 - the gate (`451`) and the page with its notices;
 - connect and attest, the quote (`402`), sign and pay, and the on-chain receipt;
 - the seal, the reveal and the settlement;
-- a local cut for use while nothing is deployed.
+- a mixed cut for use while the seller agent's live mode is parked, and a local cut for use while nothing is deployed.
 
-## Local rehearsal (no keys, no network)
+## Local rehearsal (no stored keys, no network)
 
 ```bash
 pnpm test:anvil
@@ -40,7 +50,9 @@ pnpm test:anvil
 
 This runs the same flow on a throwaway local anvil chain, with anvil's dev accounts signing:
 - the deploy script;
-- a gasless deposit through the x402 server's paid flow;
+- a gasless deposit through the x402 server's paid flow, with the pause switch and the caps;
 - seal, reveal and settle by the seller agent.
 
-The page itself can be opened against a local server (see `apps/x402-server/README.md`, `WEB_DIR`). Until demo key delivery is decided, it shows every screen up to the quote, which answers `503`.
+One test signs with a key it generates when it runs and throws away afterwards, to cover a server that holds its key. The demo signing key itself refuses a local chain.
+
+The page itself is served by a local server (see `apps/x402-server/README.md`, `WEB_DIR`), behind the same gate, so a browser on the same machine gets `451`. Without the demo signing key, the quote answers `503`.

@@ -6,6 +6,8 @@
 
 **Decided on 26 Nov 2026:** one standard post (Version A) that links the video on Loom. The long version was dropped.
 
+**When:** the post has to be live before the form goes in, because the form asks for its link. The form has to be received by 23:59 UTC on Sat 12 Dec 2026 (00:59 CET on Sun 13 Dec).
+
 What this draft follows:
 - **The Quest:** a public X post that includes the video demo and tags @buildonbase (Official Rules section 5). The post's link then goes into the Submission Form (`form.md`).
 - **The brief (section 8):**

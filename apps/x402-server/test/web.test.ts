@@ -15,7 +15,11 @@ const UNKNOWN = '203.0.113.200';
 function webDir(): string {
   const dir = mkdtempSync(join(tmpdir(), 'riw-web-'));
   mkdirSync(join(dir, 'dist'));
-  writeFileSync(join(dir, 'index.html'), '<!doctype html><title>page</title>');
+  // A page is only served with its notices (test/notice.test.ts), so the fixture shell shows them.
+  writeFileSync(
+    join(dir, 'index.html'),
+    `<!doctype html><title>page</title><p>${NO_US_NOTICE}</p><p>${DISCLAIMER}</p>`,
+  );
   writeFileSync(join(dir, 'style.css'), 'body{}');
   writeFileSync(join(dir, 'dist', 'main.js'), 'export {};');
   writeFileSync(join(dir, 'package.json'), '{}');

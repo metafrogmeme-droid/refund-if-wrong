@@ -1,8 +1,16 @@
 // The paid flow with fakes for the chain and for signature checks: no key and no signer exist in these tests.
 // Real EIP-712 signatures (by anvil dev accounts) are exercised in test/anvil/paid.test.ts.
 import { AdapterError, receiveAuthorizationTypedData } from '@riw/adapter-base';
-import { DEFAULT_TERMS, type DepositAuth, type Hex, type SignedQuote, deriveCallId } from '@riw/core';
+import { DEFAULT_TERMS, type DepositAuth, type Hex, ONE_USDC, type SignedQuote, deriveCallId } from '@riw/core';
 import { describe, expect, it, vi } from 'vitest';
+import {
+  DEFAULT_LIMITS,
+  RefusedError,
+  type SigningLimits,
+  blocked,
+  createSigningGuard,
+  needsOk,
+} from '../src/limits.ts';
 import { type PaidAdapter, type PaidFlowDeps, createPaidFlow } from '../src/paid.ts';
 import type { DecodedPayment } from '../src/payment.ts';
 import { VIEWS } from './fixtures/views.ts';
@@ -231,5 +239,111 @@ describe('pay', () => {
   ])('issues no receipt when the chain shows %s', async (_name, event) => {
     const { adapter } = fakeAdapter({ readDeposit: () => Promise.resolve(event) });
     expect(await createPaidFlow(deps(adapter)).pay(payment())).toEqual({ kind: 'receipt_mismatch' });
+  });
+});
+
+// The demo signing key's limits (decided 6 Dec 2026): the guard is asked right before a quote is signed and right
+// before a deposit is relayed. Without a guard (every test above), nothing changes.
+describe('with the signing guard', () => {
+  const PAUSED = needsOk('the pause switch is on, so nothing is signed or relayed');
+
+  function guarded(limits: SigningLimits = DEFAULT_LIMITS, isPaused: () => boolean = () => false) {
+    const sign = vi.fn(() => Promise.resolve(QUOTE_SIG));
+    const { adapter, deposit } = fakeAdapter();
+    const guard = createSigningGuard({ limits, isPaused, clock: () => 0 });
+    const flow = createPaidFlow(deps(adapter, { signer: { address: SIGNER, sign }, guard }));
+    return { flow, sign, deposit, guard };
+  }
+
+  it('quote: asks the guard for the quoted amount, once, and then signs', async () => {
+    const { flow, sign, guard } = guarded();
+    const admitQuote = vi.spyOn(guard, 'admitQuote');
+    await flow.quote(BUYER);
+    expect(admitQuote).toHaveBeenCalledExactlyOnceWith(DEFAULT_TERMS.amount);
+    expect(sign).toHaveBeenCalledOnce();
+  });
+
+  it('quote: signs nothing while the pause switch is on', async () => {
+    const { flow, sign } = guarded(DEFAULT_LIMITS, () => true);
+    const refused = flow.quote(BUYER);
+    await expect(refused).rejects.toBeInstanceOf(RefusedError);
+    await expect(refused).rejects.toThrow('Needs your OK: the pause switch is on, so nothing is signed or relayed');
+    expect(sign).not.toHaveBeenCalled();
+  });
+
+  it('quote: signs nothing above the per-quote cap', async () => {
+    const { flow, sign } = guarded({ perQuoteCap: ONE_USDC - 1n, dailyCap: 25n * ONE_USDC });
+    await expect(flow.quote(BUYER)).rejects.toThrow(
+      'Blocked by your rule: 1.00 test USDC is above the per-quote cap of 0.999999 test USDC',
+    );
+    expect(sign).not.toHaveBeenCalled();
+  });
+
+  it("quote: stops signing once the day's total is used up", async () => {
+    const { flow, sign } = guarded({ perQuoteCap: ONE_USDC, dailyCap: 2n * ONE_USDC });
+    await flow.quote(BUYER);
+    await flow.quote(BUYER);
+    const refused = flow.quote(BUYER);
+    await expect(refused).rejects.toBeInstanceOf(RefusedError);
+    await expect(refused).rejects.toThrow(/^Blocked by your rule: .*daily cap of 2\.00 test USDC/);
+    expect(sign).toHaveBeenCalledTimes(2);
+  });
+
+  it("quote: one that fails before signing uses up none of the day's total", async () => {
+    const now = vi.fn<() => Promise<bigint>>(() => Promise.resolve(NOW));
+    now.mockRejectedValueOnce(new Error('rpc down'));
+    const { adapter } = fakeAdapter();
+    const guard = createSigningGuard({
+      limits: { perQuoteCap: ONE_USDC, dailyCap: ONE_USDC },
+      isPaused: () => false,
+      clock: () => 0,
+    });
+    const flow = createPaidFlow(deps(adapter, { now, guard }));
+    await expect(flow.quote(BUYER)).rejects.toThrow('rpc down');
+    await expect(flow.quote(BUYER)).resolves.toMatchObject({ callId: CALL_ID });
+    await expect(flow.quote(BUYER)).rejects.toBeInstanceOf(RefusedError);
+  });
+
+  it('pay: relays nothing while the pause switch is on, even a quote this server signed', async () => {
+    const { flow, deposit } = guarded(DEFAULT_LIMITS, () => true);
+    expect(await flow.pay(payment())).toEqual({ kind: 'refused', check: PAUSED });
+    expect(deposit).not.toHaveBeenCalled();
+  });
+
+  it('pay: relays nothing above the per-quote cap', async () => {
+    const { flow, deposit } = guarded({ perQuoteCap: ONE_USDC - 1n, dailyCap: 25n * ONE_USDC });
+    expect(await flow.pay(payment())).toEqual({
+      kind: 'refused',
+      check: blocked('1.00 test USDC is above the per-quote cap of 0.999999 test USDC'),
+    });
+    expect(deposit).not.toHaveBeenCalled();
+  });
+
+  it("pay: relaying a quote uses up none of the day's total (the quote was counted when it was signed)", async () => {
+    const { flow, deposit } = guarded({ perQuoteCap: ONE_USDC, dailyCap: ONE_USDC });
+    await flow.quote(BUYER);
+    await expect(flow.quote(BUYER)).rejects.toBeInstanceOf(RefusedError);
+    expect(await flow.pay(payment())).toMatchObject({ kind: 'paid' });
+    expect(await flow.pay(payment())).toMatchObject({ kind: 'paid' });
+    expect(deposit).toHaveBeenCalledTimes(2);
+  });
+
+  it('pay: the guard is the last check: a payment that is not valid is refused for its own reason', async () => {
+    const { adapter, deposit } = fakeAdapter();
+    const guard = createSigningGuard({ limits: DEFAULT_LIMITS, isPaused: () => true, clock: () => 0 });
+    const admitRelay = vi.spyOn(guard, 'admitRelay');
+    const flow = createPaidFlow(deps(adapter, { guard, now: () => Promise.resolve(NOW + 301n) }));
+    expect(await flow.pay(payment())).toEqual({ kind: 'invalid', reason: 'quote_expired' });
+    expect(admitRelay).not.toHaveBeenCalled();
+    expect(deposit).not.toHaveBeenCalled();
+  });
+
+  it('pay: a call that is already paid is reported as such, not as refused', async () => {
+    const { adapter } = fakeAdapter({ getEscrow: () => Promise.resolve(VIEWS.paid) });
+    const guard = createSigningGuard({ limits: DEFAULT_LIMITS, isPaused: () => true, clock: () => 0 });
+    expect(await createPaidFlow(deps(adapter, { guard })).pay(payment())).toEqual({
+      kind: 'already_paid',
+      callId: CALL_ID,
+    });
   });
 });

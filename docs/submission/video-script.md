@@ -8,8 +8,9 @@
 - **Each scene has two parts:**
   - what is on screen;
   - the narration, on the line marked **Say:**.
-- **What has to be in place first** is in `docs/DEMO.md`: the deploy, the two parked decisions the live flow needs, the opening-store backup and the timing.
-- **If those are not in place by recording day**, use the local cut at the end. It records nothing that is not real.
+- **What has to be in place first** is in `docs/DEMO.md`: the deploy, the demo signing key, the stated country source, the opening-store backup and the timing.
+- **Scenes 8 to 10 still need a decision:** the seller agent's `--live` is parked, so on Base Sepolia the seal, the reveal and the settlement cannot be sent yet. Until that is decided, use the mixed cut at the end.
+- **If nothing is deployed by recording day**, use the local cut at the end. Neither cut records anything that is not real.
 
 ## Rules for the recording
 
@@ -26,6 +27,7 @@ From `CLAUDE_BRIEF.md` section 8 and the Official Rules section 6:
   - no claim of rights in any company.
 - **Keep off screen:**
   - private keys, seed phrases and keystore passwords;
+  - the demo signing key and its file (the server's startup lines show its address only);
   - the contents of `.seller/`;
   - email addresses and personal details;
   - any wallet that holds real funds.
@@ -51,13 +53,13 @@ On screen: the "How it works" list in `README.md`.
 
 ### 3. The gate (0:35 to 0:50)
 
-On screen: the page opened from a blocked or unknown location. The server answers 451 with the no-US notice, the disclaimer and the DB-IP credit.
+On screen: the page opened from a blocked or unknown location. The server answers 451 with the no-US notice, the disclaimer and the DB-IP credit. A browser on the recording machine itself is one such location.
 
 **Say:** The page is not available to US persons. From the US, a US territory or a location the server cannot verify, it answers 451 and shows this notice.
 
 ### 4. The page (0:50 to 1:05)
 
-On screen: the page from an allowed location, with the no-US notice, the disclaimer, the MOCK FEED notice and the mechanism.
+On screen: the page from an allowed location, with the no-US notice, the disclaimer, the MOCK FEED notice and the mechanism. The browser has to be one that the host's stated country source can place (`docs/DEMO.md`).
 
 **Say:** From an allowed location, the page shows the same notices. Prices come from a feed labelled MOCK FEED. These are synthetic prices, not market data.
 
@@ -105,12 +107,20 @@ On screen: what is built, the repository link (if Patrick agrees to show it), th
 
 **Say:** Built for this Quest: the escrow contract, the x402 server with its location gate, the seller agent and this page, on Base Sepolia with test USDC. It is unaudited, and the mock feed's operator sets its prices.
 
+## Mixed cut (deployed, the seller agent's live mode still parked)
+
+With the deploy done and the demo signing key in place, scenes 1 to 7 run on Base Sepolia. Scenes 8 to 10 do not: the seller agent sends nothing while `--live` is parked. The mixed cut shows them where they do run, and says so.
+
+1. **Scenes 1 to 7 as above,** on Base Sepolia.
+2. **A terminal card,** "Local test chain (anvil), not Base Sepolia", then `pnpm test:anvil`. Its passing lines are the seal, the reveal and the settlement by the seller agent, against the same contract code. The narration of scenes 8 to 10 stays, with "on a local test chain" said first.
+3. **Scene 11,** with "the seal, the reveal and the settlement shown on a local test chain" added to what is built.
+
 ## Local cut (if nothing is deployed by recording day)
 
-Until the deploy and the parked decisions are done, the live flow stops at the quote: the server has no quote signer and answers 503. The local cut shows only what runs today, and says where it runs.
+Without a deploy there is no escrow on Base Sepolia for the demo signing key to sign for, so the server runs without a key and the quote answers 503. The local cut shows only what runs today, and says where it runs.
 
-1. **Scenes 1 to 5 as above,** from a local server with a configured country source (`apps/x402-server/README.md`, `WEB_DIR`). Instead of scene 6, the quote answers "This server is not taking payments right now".
+1. **Scenes 1 to 5 as above,** from a server with a stated country source (`apps/x402-server/README.md`, `GEO_SOURCE` and `WEB_DIR`). Instead of scene 6, the quote answers "This server is not taking payments right now".
 2. **A terminal card,** "Local test chain (anvil), not Base Sepolia", then `pnpm test:anvil`. Its passing lines are the gasless deposit with an on-chain receipt, and the seal, reveal and settlement by the seller agent.
 3. **Scene 11,** with "on a local test chain" added to what is built.
 
-Narration for the local cut follows the same rules: no claims, and the local chain is named as such.
+Narration for both cuts follows the same rules: no claims, and the local chain is named as such.

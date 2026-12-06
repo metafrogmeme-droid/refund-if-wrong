@@ -4,7 +4,9 @@ A stock agent sells sealed tokenized-stock calls per call in test USDC over x402
 
 > Hackathon demo on Base Sepolia with test USDC only. Calls are demo outputs, not investment advice or a recommendation to trade. Not available to US persons. Unaudited.
 
-**Status:** M1 to M7 are merged: the core, the escrow contract, price settlement against a clearly labelled mock feed, the Base Sepolia adapter with its deploy script and runbook, the x402 server, the seller agent stub (dry run by default), and the buyer page with its docs. **Nothing is deployed.** A deploy is run by Patrick with `docs/DEPLOY.md`, starting with step 0 (a read-only USDC check) and a dry run.
+**Status:** M1 to M7 are merged: the core, the escrow contract, price settlement against a clearly labelled mock feed, the Base Sepolia adapter with its deploy script and runbook, the x402 server, the seller agent stub (dry run by default), and the buyer page with its docs. R1 (6 Dec 2026) makes the entry ready to submit: the x402 server's demo signing key, the stated country source and the no-US notice check. **Nothing is deployed.** A deploy is run by Patrick with `docs/DEPLOY.md`, starting with step 0 (a read-only USDC check) and a dry run.
+
+**Deadline:** the Quest's Submission Form has to be received by 23:59 UTC on Sat 12 Dec 2026 (00:59 CET on Sun 13 Dec). Nothing is posted or submitted without Patrick's yes.
 
 ## How it works
 
@@ -17,6 +19,15 @@ A stock agent sells sealed tokenized-stock calls per call in test USDC over x402
    - a MISS, a FLAT move or no usable price refunds the buyer;
    - so does a seller who does not seal or reveal in time.
    - Funds are withdrawn by the credited account (pull payment).
+
+## No US users
+
+Not available to US persons. The Quest does not accept projects that enable trading for US users. This project enables no trading for anyone: a call is a demo output, and the seller agent never trades. It also turns US persons away:
+
+- **Location:** the server answers `451` to the US, to US territories and to any location it cannot verify, on every route. The host states its country source in `GEO_SOURCE`, and there is no bypass.
+- **Attestation:** a paid call needs the header `x-attestation: I am not a US person`, and the page asks for the same sentence.
+- **Notice:** the page and every API answer carry "Not available to US persons." and the disclaimer. A check (`apps/x402-server/src/noticeCheck.ts`) stops the server from serving a page or sending an answer without them.
+- **Disclosed limit:** a VPN can get around an IP check, and the escrow contract is permissionless. Every deposit needs the seller's signed quote, which only the gated server issues (threat model T11).
 
 ## Scope
 
@@ -43,7 +54,8 @@ See:
   - Geo-block: the US and US territories get 451, and unknown locations fail closed.
   - The "I am not a US person" attestation.
   - The call status API, the `escrow-3009` paid flow, and the buyer page.
-  - By default it holds no key, and quotes need an injected quote signer and relayer.
+  - The no-US notice check on the page and on every API answer.
+  - By default it holds no key. For the demo it can hold one throwaway signing key, loaded from a file or an environment variable: Base Sepolia only, behind a pause switch and caps.
 - **`apps/seller-agent`:** the seller agent stub. It seals, reveals and settles calls (demo outputs: a coin flip on the first mock feed) and keeps openings in a local `0600` store. Dry run by default, live mode parked; it never trades.
 - **`apps/web`:** the buyer page: notices, attestation, quote, wallet signature, receipt and status. Plain TypeScript with no runtime dependencies, served behind the server's geo gate.
 
@@ -65,7 +77,7 @@ pnpm format:check && pnpm lint && pnpm typecheck && pnpm test:coverage
 pnpm build:web
 ```
 
-`pnpm test:anvil` runs the adapter, the server's paid flow and the seller agent against a throwaway local anvil chain, deployed by the same deploy script. It needs Foundry and `forge build` in `contracts/`, and uses no keys and no network.
+`pnpm test:anvil` runs the adapter, the server's paid flow and the seller agent against a throwaway local anvil chain, deployed by the same deploy script. It needs Foundry and `forge build` in `contracts/`. It uses no stored key and no network: anvil's dev accounts sign, and one test generates a throwaway key when it runs.
 
 ## License
 

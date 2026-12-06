@@ -46,7 +46,7 @@
    forge build && forge test
    ```
 
-4. **Optional local rehearsal.** This runs the same deploy script against a throwaway local anvil chain, then the adapter's end-to-end tests. It is what CI runs, and it needs no keys and no network:
+4. **Optional local rehearsal.** This runs the same deploy script against a throwaway local anvil chain, then the adapter's end-to-end tests. It is what CI runs, and it needs no stored key and no network:
 
    ```bash
    pnpm test:anvil
@@ -90,11 +90,12 @@ cast call 0x036CbD53842c5426634e7929541eC2318f3dCF7e "RECEIVE_WITH_AUTHORIZATION
 
 ## 1. Keys: local only
 
-Use **four separate accounts**: deployer (also the owner), seller, quote signer and feed pusher. The x402 relayer is a fifth, needed from M5. (Decided 25 Nov 2026; Patrick runs the deploy himself.)
+Use **four separate accounts**: deployer (also the owner), seller, quote signer and feed pusher. (Decided 25 Nov 2026; Patrick runs the deploy himself.)
 
 - **Only the deployer signs in this runbook.** The others appear only as addresses.
-- **Keep every key in Foundry's encrypted keystore** (`~/.foundry/keystores`), outside the repo.
-- **Never put a key in a file in the repo, an environment variable, a chat or a screenshot.**
+- **Keep the deployer, seller and pusher keys in Foundry's encrypted keystore** (`~/.foundry/keystores`), outside the repo.
+- **Never put a key in a file in the repo, a chat or a screenshot,** and never put one of those three keys in an environment variable.
+- **The quote signer is the x402 server's demo signing key** (decided on 6 Dec 2026). It is the one key outside the keystore, because the server has to sign with it unattended. It is also the x402 relayer.
 
 Create a new encrypted keystore. You are asked for a password, and the key is never printed:
 
@@ -102,7 +103,7 @@ Create a new encrypted keystore. You are asked for a password, and the key is ne
 cast wallet new deployer
 ```
 
-Repeat for `seller`, `quote-signer` and `pusher`. To use an existing test key instead, `cast wallet import <name> --interactive` asks for it at a hidden prompt.
+Repeat for `seller` and `pusher`. To use an existing test key instead, `cast wallet import <name> --interactive` asks for it at a hidden prompt.
 
 Read the addresses (prompts for each keystore password):
 
@@ -110,9 +111,32 @@ Read the addresses (prompts for each keystore password):
 cast wallet address --account deployer
 ```
 
+### The demo signing key (quote signer and relayer)
+
+The x402 server signs quotes and relays the buyers' deposits with one throwaway key (`apps/x402-server/README.md`). It works on Base Sepolia (84532) only, behind a pause switch and caps. It should hold a little test ETH and nothing else.
+
+Create it in a file outside the repo that only you can read. The key is not printed:
+
+```bash
+mkdir -p -m 700 "$HOME/riw-keys" && (umask 077 && openssl rand -hex 32 > "$HOME/riw-keys/x402-demo.key")
+```
+
+Print its address. The key stays in the file:
+
+```bash
+DEMO_SIGNING_KEY_FILE="$HOME/riw-keys/x402-demo.key" pnpm --silent --filter @riw/x402-server demo-address
+```
+
+- **That address is `QUOTE_SIGNER`** in step 3.
+- **It needs a little test ETH** (step 2): it pays the gas of the relayed deposits.
+- **Never commit the file,** and keep it out of synced folders, chats and screenshots. The server refuses a key file inside the repo, and one that other users can read.
+- **When the demo is over, delete the file.** The escrow keeps its `QUOTE_SIGNER` for good, so if the key may have leaked, pause new deposits (`pause()`, see "If something is wrong").
+
 ## 2. Fund the deployer
 
 Send Base Sepolia test ETH to the deployer address from a free Base Sepolia faucet; Base's documentation lists them. It only pays for gas, and a small amount of test ETH covers the deployment.
+
+Send a little to the demo signing key's address too. It can wait until the server is to relay deposits.
 
 ## 3. Set the addresses
 
@@ -123,6 +147,7 @@ export SELLER=0x... QUOTE_SIGNER=0x... PUSHER=0x... OWNER=0x...
 ```
 
 - `OWNER` can be the deployer address.
+- `QUOTE_SIGNER` is the demo signing key's address (step 1). The server refuses to start with a key that is not the escrow's `QUOTE_SIGNER`.
 - **Optional overrides:**
   - `FEED_LABELS="STOCK-A / USD,STOCK-B / USD"`: neutral labels only (open question 13), 1 to 32 bytes each, 1 to 8 labels;
   - `FEED_MIN_ANSWER` and `FEED_MAX_ANSWER`, with 8 decimals.
@@ -187,6 +212,8 @@ cast call 0xFeed "description()(string)" --rpc-url https://sepolia.base.org
 ```
 
 The first command should list the feed addresses. The second should print `MOCK FEED (synthetic, not market data): STOCK-A / USD`.
+
+Then start the x402 server with the demo signing key (`apps/x402-server/README.md`, "Running it"). Its first lines name the country source, the key's address, its limits and its pause switch.
 
 ## 8. Back up the seller's opening store
 

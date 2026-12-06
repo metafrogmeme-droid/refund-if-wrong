@@ -1,21 +1,33 @@
-// The real HTTP server on a local socket. Nothing here reaches a chain: these routes never read it.
+// The real HTTP server on a local socket. Nothing here reaches a chain: these routes never read it, and the startup
+// tests talk to a fake RPC on a local socket (test/fixtures/rpc.ts).
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { NO_US_NOTICE } from '@riw/core';
+import { DISCLAIMER, NO_US_NOTICE } from '@riw/core';
+import { generatePrivateKey } from 'viem/accounts';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ServerConfig } from '../src/config.ts';
+import { demoWallets, loadDemoSigning } from '../src/demoKey.ts';
+import { RefusedError } from '../src/limits.ts';
+import { checkApiNotice, checkPageNotice } from '../src/noticeCheck.ts';
 import { type RunningServer, startServer } from '../src/server.ts';
+import { type FakeRpc, fakeRpc } from './fixtures/rpc.ts';
 
 const A = (n: number) => `0x${n.toString(16).padStart(40, '0')}` as const;
 const DB_PATH = fileURLToPath(new URL('./fixtures/country-ranges.csv', import.meta.url));
+const WEB_DIR = fileURLToPath(new URL('../../web/', import.meta.url));
+const EDGE: ServerConfig['geo'] = { source: 'edge-header', edgeHeader: 'cf-ipcountry', trustedProxies: 0 };
 
-function config(geo: ServerConfig['geo']): ServerConfig {
+function config(geo: ServerConfig['geo'], extra: Partial<ServerConfig> = {}, chainId = 31337): ServerConfig {
   return {
     host: '127.0.0.1',
     port: 0,
     geo,
     rpcUrl: 'http://127.0.0.1:1',
+    ...extra,
     deployment: {
-      chainId: 31337,
+      chainId,
       escrow: A(1),
       usdc: A(2),
       seller: A(3),
@@ -29,20 +41,22 @@ function config(geo: ServerConfig['geo']): ServerConfig {
 }
 
 let running: RunningServer[] = [];
+let rpcs: FakeRpc[] = [];
 afterEach(async () => {
-  await Promise.all(running.map((s) => s.close()));
+  await Promise.all([...running.map((s) => s.close()), ...rpcs.map((r) => r.close())]);
   running = [];
+  rpcs = [];
 });
 
-async function start(geo: ServerConfig['geo']): Promise<RunningServer> {
-  const server = await startServer(config(geo));
+async function start(geo: ServerConfig['geo'], extra: Partial<ServerConfig> = {}): Promise<RunningServer> {
+  const server = await startServer(config(geo, extra));
   running.push(server);
   return server;
 }
 
 describe('startServer', () => {
   it('binds to localhost and blocks a client the IP database does not know (loopback): fail closed', async () => {
-    const server = await start({ dbPath: DB_PATH, trustedProxies: 0 });
+    const server = await start({ source: 'ip-database', dbPath: DB_PATH, trustedProxies: 0 });
     expect(server.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
     const res = await fetch(`${server.url}/notice`);
     expect(res.status).toBe(451);
@@ -50,9 +64,98 @@ describe('startServer', () => {
   });
 
   it('uses a configured trusted edge header', async () => {
-    const server = await start({ edgeHeader: 'cf-ipcountry', trustedProxies: 0 });
+    const server = await start(EDGE);
     expect((await fetch(`${server.url}/notice`, { headers: { 'cf-ipcountry': 'DE' } })).status).toBe(200);
     expect((await fetch(`${server.url}/notice`, { headers: { 'cf-ipcountry': 'US' } })).status).toBe(451);
     expect((await fetch(`${server.url}/notice`)).status).toBe(451);
+  });
+});
+
+describe('startServer: the notice checks', () => {
+  const DE = { 'cf-ipcountry': 'DE' };
+
+  it('serves the real page shell, with the notice on the page and on every answer', async () => {
+    const server = await start(EDGE, { webDir: WEB_DIR });
+    const page = await fetch(`${server.url}/`, { headers: DE });
+    expect(page.status).toBe(200);
+    expect(checkPageNotice(await page.text()).verdict).toBe('allowed');
+    for (const res of [
+      page,
+      await fetch(`${server.url}/notice`, { headers: DE }),
+      await fetch(`${server.url}/notice`),
+      await fetch(`${server.url}/no-such-route`, { headers: DE }),
+    ]) {
+      expect(checkApiNotice(res.headers).verdict).toBe('allowed');
+    }
+  });
+
+  it.each([
+    ['the no-US notice', (shell: string) => shell.replace(NO_US_NOTICE, '')],
+    ['the disclaimer', (shell: string) => shell.replace(/<p class="disclaimer">[\s\S]*?<\/p>/, '')],
+  ])('refuses to start with a page shell that does not show %s', async (_name, edit) => {
+    const dir = mkdtempSync(join(tmpdir(), 'riw-shell-'));
+    const shell = readFileSync(join(WEB_DIR, 'index.html'), 'utf8');
+    writeFileSync(join(dir, 'index.html'), edit(shell));
+    const refused = start(EDGE, { webDir: dir });
+    await expect(refused).rejects.toBeInstanceOf(RefusedError);
+    await expect(refused).rejects.toThrow(
+      'Blocked by your rule: the page does not show the no-US notice and the disclaimer, so it is not served',
+    );
+  });
+
+  it('starts without a page when the directory has no index.html yet: the page then answers 404', async () => {
+    const server = await start(EDGE, { webDir: mkdtempSync(join(tmpdir(), 'riw-shell-')) });
+    expect((await fetch(`${server.url}/`, { headers: DE })).status).toBe(404);
+  });
+});
+
+// The demo signing key (decided 6 Dec 2026) on a fake RPC that answers for Base Sepolia. The key is generated here and
+// thrown away with the test. Quotes and payments with real signatures run on anvil (test/anvil/paid.test.ts).
+describe('startServer with the demo signing key', () => {
+  const quiet = { isPaused: () => false, clock: () => 0, say: () => undefined };
+  const demo = () => {
+    const loaded = loadDemoSigning({ DEMO_SIGNING_KEY: generatePrivateKey() }, { readText: () => '' });
+    if (loaded === undefined) throw new Error('expected a demo signing key');
+    return loaded;
+  };
+
+  async function rpcFor(chainId: number, quoteSigner: `0x${string}`): Promise<FakeRpc> {
+    const rpc = await fakeRpc(chainId, { quoteSigner, usdc: A(2) });
+    rpcs.push(rpc);
+    return rpc;
+  }
+
+  it("starts when the key is the escrow's QUOTE_SIGNER, and answers behind the gate as before", async () => {
+    const key = demo();
+    const rpc = await rpcFor(84532, key.account.address);
+    const sepolia = config(EDGE, { rpcUrl: rpc.url }, 84532);
+    const server = await startServer(sepolia, await demoWallets(key, sepolia, quiet));
+    running.push(server);
+    expect(rpc.methods).toEqual(['eth_chainId', 'eth_call', 'eth_call']);
+
+    const notice = await fetch(`${server.url}/notice`, { headers: { 'cf-ipcountry': 'DE' } });
+    expect(notice.status).toBe(200);
+    expect(await notice.json()).toMatchObject({ notice: NO_US_NOTICE, disclaimer: DISCLAIMER });
+    // The gates still come first: a US visitor and a visitor without the attestation never reach the key.
+    const post = (headers: Record<string, string>) => fetch(`${server.url}/calls/quote`, { method: 'POST', headers });
+    expect((await post({ 'cf-ipcountry': 'US', 'x-attestation': 'I am not a US person' })).status).toBe(451);
+    expect((await post({ 'cf-ipcountry': 'DE' })).status).toBe(403);
+    expect(rpc.methods).toHaveLength(3);
+  });
+
+  it("refuses to start when the key is not the escrow's QUOTE_SIGNER", async () => {
+    const key = demo();
+    const rpc = await rpcFor(84532, A(4));
+    const sepolia = config(EDGE, { rpcUrl: rpc.url }, 84532);
+    await expect(startServer(sepolia, await demoWallets(key, sepolia, quiet))).rejects.toThrow(/QUOTE_SIGNER/);
+  });
+
+  it('never gets as far as a server on a local chain: the key refuses it', async () => {
+    const key = demo();
+    const rpc = await rpcFor(31337, key.account.address);
+    const local = config(EDGE, { rpcUrl: rpc.url }, 31337);
+    await expect(demoWallets(key, local, quiet)).rejects.toThrow(
+      'Blocked by your rule: the demo signing key runs on Base Sepolia (84532) only, not on chain 31337',
+    );
   });
 });

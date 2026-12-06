@@ -1,13 +1,19 @@
 // The paid x402 flow end to end on a throwaway local anvil chain: the real server on a local socket, real EIP-712
 // signatures by anvil's unlocked dev accounts (anvil signs; no key exists anywhere), and the escrow deployed by
 // contracts/script/Deploy.s.sol. Test USDC is the test-only mock token.
+import { escrowAbi } from '@riw/adapter-base';
 import { DEFAULT_TERMS, type Hex } from '@riw/core';
+import { createWalletClient, http, parseEther } from 'viem';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import { foundry } from 'viem/chains';
 import { afterEach, describe, expect, it } from 'vitest';
+import { artifact } from '../../../../packages/adapter-base/test/anvil/globalSetup.ts';
 import {
   adapterFor,
   balanceOf,
   buyer,
   ctx,
+  feedA,
   mint,
   isolate,
   owner,
@@ -16,11 +22,14 @@ import {
   quoteSigner,
   relayer,
   seller,
+  testClient,
   wallet,
   warp,
 } from '../../../../packages/adapter-base/test/anvil/harness.ts';
 import { ATTESTATION_HEADER, ATTESTATION_TEXT } from '../../src/app.ts';
 import type { ServerConfig } from '../../src/config.ts';
+import { demoWallets, loadDemoSigning } from '../../src/demoKey.ts';
+import { type SigningGuard, type SigningLimits, createSigningGuard } from '../../src/limits.ts';
 import {
   PAYMENT_HEADER,
   PAYMENT_RESPONSE_HEADER,
@@ -44,7 +53,7 @@ isolate();
 const config: ServerConfig = {
   host: '127.0.0.1',
   port: 0,
-  geo: { edgeHeader: 'cf-ipcountry', trustedProxies: 0 },
+  geo: { source: 'edge-header', edgeHeader: 'cf-ipcountry', trustedProxies: 0 },
   rpcUrl: ctx.rpcUrl,
   deployment: {
     chainId: 31337,
@@ -65,21 +74,26 @@ afterEach(async () => {
   servers = [];
 });
 
-async function start(signerAccount: Hex = quoteSigner): Promise<RunningServer> {
+async function start(signerAccount: Hex = quoteSigner, guard?: SigningGuard): Promise<RunningServer> {
   const server = await startServer(config, {
     quoteSigner: quoteSignerFromWallet(wallet(signerAccount), 31337, ctx.escrow),
     relayer: wallet(relayer),
+    ...(guard === undefined ? {} : { guard }),
   });
   servers.push(server);
   return server;
 }
 
-async function requestQuote(server: RunningServer, who: Hex = buyer): Promise<PaymentRequirements> {
-  const res = await fetch(`${server.url}/calls/quote`, {
+function askForQuote(server: RunningServer, who: Hex = buyer): Promise<Response> {
+  return fetch(`${server.url}/calls/quote`, {
     method: 'POST',
     headers: { ...ATTESTED, 'content-type': 'application/json' },
     body: JSON.stringify({ buyer: who }),
   });
+}
+
+async function requestQuote(server: RunningServer, who: Hex = buyer): Promise<PaymentRequirements> {
+  const res = await askForQuote(server, who);
   expect(res.status).toBe(402);
   const body = (await res.json()) as { accepts: PaymentRequirements[] };
   const [requirements] = body.accepts;
@@ -218,5 +232,118 @@ describe('x402 escrow-3009 on anvil', () => {
 
   it("refuses to start with a quote signer that is not the escrow's QUOTE_SIGNER", async () => {
     await expect(start(other)).rejects.toThrow(/QUOTE_SIGNER/);
+  });
+});
+
+// The demo signing key's limits (decided 6 Dec 2026), through the real server and a real chain. The signers here are
+// still anvil's dev accounts; the last test uses a key held by this process, as the demo server does.
+describe('x402 escrow-3009 on anvil, behind the signing limits', () => {
+  const limits = (dailyCap: bigint): SigningLimits => ({ perQuoteCap: amount, dailyCap });
+
+  it("stops quoting once the day's total is used up (503), and still relays what it quoted", async () => {
+    const guard = createSigningGuard({ limits: limits(2n * amount), isPaused: () => false, clock: Date.now });
+    const server = await start(quoteSigner, guard);
+    await mint(buyer, amount);
+    const first = await requestQuote(server);
+    await requestQuote(server);
+
+    const third = await askForQuote(server);
+    expect(third.status).toBe(503);
+    expect(await third.json()).toEqual({ error: 'quote_limit_reached' });
+
+    expect((await pay(server, await paymentHeader(first))).status).toBe(200);
+    expect(await balanceOf(ctx.escrow)).toBe(amount);
+  });
+
+  it('refuses a quote above the per-quote cap before anything is signed', async () => {
+    const guard = createSigningGuard({
+      limits: { perQuoteCap: amount - 1n, dailyCap: 25n * amount },
+      isPaused: () => false,
+      clock: Date.now,
+    });
+    const res = await askForQuote(await start(quoteSigner, guard));
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: 'quote_limit_reached' });
+  });
+
+  it('the pause switch: no quote and no relay while it is on, both again once it is off', async () => {
+    let paused = false;
+    const guard = createSigningGuard({ limits: limits(25n * amount), isPaused: () => paused, clock: Date.now });
+    const server = await start(quoteSigner, guard);
+    await mint(buyer, amount);
+    const header = await paymentHeader(await requestQuote(server));
+    const relayerTxs = await txCount(relayer);
+
+    paused = true;
+    const quote = await askForQuote(server);
+    expect(quote.status).toBe(503);
+    expect(await quote.json()).toEqual({ error: 'quotes_paused' });
+    const payment = await pay(server, header);
+    expect(payment.status).toBe(503);
+    expect(await payment.json()).toEqual({ error: 'quotes_paused', detail: 'nothing was relayed' });
+    expect(await txCount(relayer)).toBe(relayerTxs);
+    expect(await balanceOf(ctx.escrow)).toBe(0n);
+    // The gates and the read-only routes do not depend on the switch.
+    expect((await fetch(`${server.url}/notice`, { headers: DE })).status).toBe(200);
+    expect((await askForQuote(server)).headers.get('x-notice')).toBe('Not available to US persons.');
+
+    paused = false;
+    expect((await pay(server, header)).status).toBe(200);
+    expect(await balanceOf(ctx.escrow)).toBe(amount);
+    await requestQuote(server);
+  });
+
+  it('a key held by the server process signs the quote and relays the deposit, as the demo key does', async () => {
+    // Generated here, used on this throwaway chain only, and gone with the test: no key is written anywhere.
+    const account = privateKeyToAccount(generatePrivateKey());
+    await testClient.setBalance({ address: account.address, value: parseEther('1') });
+
+    // An escrow whose QUOTE_SIGNER is that key (the shared one names anvil's account 2).
+    const { bytecode } = artifact('RefundIfWrongEscrow.sol', 'RefundIfWrongEscrow');
+    const hash = await wallet(owner).deployContract({
+      abi: escrowAbi,
+      bytecode,
+      args: [ctx.usdc, seller, account.address, owner, [{ feed: feedA, minAnswer: 1n, maxAnswer: 10n ** 14n }]],
+    });
+    const escrow = (await publicClient.waitForTransactionReceipt({ hash })).contractAddress;
+    if (!escrow) throw new Error('the escrow was not deployed');
+
+    const own = createWalletClient({ account, chain: foundry, transport: http(ctx.rpcUrl) });
+    const guard = createSigningGuard({ limits: limits(25n * amount), isPaused: () => false, clock: Date.now });
+    const server = await startServer(
+      { ...config, deployment: { ...config.deployment, escrow, quoteSigner: account.address } },
+      { quoteSigner: quoteSignerFromWallet(own, 31337, escrow), relayer: own, guard },
+    );
+    servers.push(server);
+
+    await mint(buyer, amount);
+    const req = await requestQuote(server);
+    expect(req.payTo).toBe(escrow.toLowerCase());
+    const buyerTxs = await txCount(buyer);
+    const res = await pay(server, await paymentHeader(req));
+    expect(res.status).toBe(200);
+    const { receipt } = (await res.json()) as { receipt: { callId: Hex; txHash: Hex; status: string } };
+    expect(receipt).toMatchObject({ callId: req.extra.callId, status: 'Paid' });
+
+    // On-chain: the key sent exactly one transaction (the relay), the buyer none, and the new escrow holds the amount.
+    expect(await txCount(account.address)).toBe(1);
+    expect(await txCount(buyer)).toBe(buyerTxs);
+    expect(await balanceOf(escrow)).toBe(amount);
+    expect(await balanceOf(ctx.escrow)).toBe(0n);
+    const tx = await publicClient.getTransaction({ hash: receipt.txHash });
+    expect(tx.from.toLowerCase()).toBe(account.address.toLowerCase());
+    expect(tx.chainId).toBe(31337);
+  });
+
+  it('the demo signing key itself refuses this chain: it runs on Base Sepolia (84532) only', async () => {
+    const demo = loadDemoSigning({ DEMO_SIGNING_KEY: generatePrivateKey() }, { readText: () => '' });
+    if (demo === undefined) throw new Error('expected a demo signing key');
+    const before = await publicClient.getBlockNumber();
+    await expect(
+      demoWallets(demo, config, { isPaused: () => false, clock: Date.now, say: () => undefined }),
+    ).rejects.toThrow(
+      'Blocked by your rule: the demo signing key runs on Base Sepolia (84532) only, not on chain 31337',
+    );
+    expect(await publicClient.getBlockNumber()).toBe(before);
   });
 });

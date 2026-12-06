@@ -67,9 +67,13 @@ The escrow contract (`contracts/src/RefundIfWrongEscrow.sol`, M2a, M2b and M3) w
 ## Built during the Quest Period
 
 This repository was created on 22 Nov 2026 (initial commit). Everything not listed in the register above is new
-work in this repository. The Official Rules, read on 26 Nov 2026, give the Quest Period as 5 Nov to 12 Dec 2026, so
+work in this repository. The Official Rules, read on 26 Nov and again on 6 Dec 2026, give the Quest Period as 5 Nov to 12 Dec 2026, so
 all of it falls inside the Quest Period. `docs/submission/form.md` turns this register into the form's "what was
 built during the Quest Period" answer.
 
 - The submission drafts (`docs/submission/`: the video script, the X post and the form answers) and their checks
   (`test/submission.test.ts`) were written from scratch in this repository. They use no new dependencies.
+- R1 (6 Dec 2026): the demo signing key loader and its limits (`apps/x402-server/src/demoKey.ts` and `limits.ts`),
+  the no-US notice check (`noticeCheck.ts`), the stated country source and their tests were written from scratch in
+  this repository. There is no new dependency: the key is handled with viem, which the server already used. No code
+  was copied from any other repository, and nothing under a GPL, AGPL or LGPL licence was added.

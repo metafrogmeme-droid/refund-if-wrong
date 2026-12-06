@@ -5,8 +5,9 @@
 The single origin in front of the escrow (docs/PLAN.md sections 7 and 8).
 - **M5a:** the geo-block, the attestation gate and the read-only status API.
 - **M5b:** the 402 quote, the relayed deposit and the on-chain receipt check (the `escrow-3009` x402 flow).
+- **R1:** the demo signing key with its pause switch and caps, the stated country source and the no-US notice check.
 
-**By default this server holds no key and no wallet.** `pnpm start` only reads the chain, and quotes answer `503`. The paid flow runs only when whoever starts the server passes a quote signer and a relayer wallet to `startServer`; nothing in this repo loads a key. How those keys are held for a demo is Patrick's decision, together with the deploy.
+**By default this server holds no key and no wallet.** `pnpm start` only reads the chain, and quotes answer `503`. The paid flow runs when a quote signer and a relayer wallet are passed to `startServer`. The entry point does that for one thing only: the demo signing key (below), which works on Base Sepolia alone.
 
 ## Gates, in order, on every route
 
@@ -19,14 +20,19 @@ The single origin in front of the escrow (docs/PLAN.md sections 7 and 8).
    - Without it: `403`, and no quote is issued.
    - The paid retry runs both gates again.
 
-## Where the country comes from (in this order, only what is configured)
+## Where the country comes from: stated in `GEO_SOURCE`
 
-1. **A trusted edge header** (`GEO_EDGE_HEADER`: `cf-ipcountry` or `x-vercel-ip-country`).
-   - Set it only when the host really sends that header. Otherwise a client could write it.
-   - When it is set, it is the only source.
-2. **The DB-IP "IP to Country Lite" database** (`GEO_DB_PATH`), looked up by client address.
-   - The client address is the socket's peer.
-   - With `TRUST_PROXY=N`, it is the address the N-th trusted proxy saw; entries the client wrote further left in `X-Forwarded-For` are ignored.
+The host states exactly one country source (decided on 6 Dec 2026). Nothing is inferred from the other settings, nothing is the default, and the other source's setting is refused, not ignored.
+
+| `GEO_SOURCE` | Needs | The country is |
+|---|---|---|
+| `ip-database` | `GEO_DB_PATH` | looked up by client address in the DB-IP "IP to Country Lite" database |
+| `edge-header` | `GEO_EDGE_HEADER`: `cf-ipcountry` or `x-vercel-ip-country` | read from that one header |
+
+- **`ip-database`:** the client address is the socket's peer. With `TRUST_PROXY=N`, it is the address the N-th trusted proxy saw; entries the client wrote further left in `X-Forwarded-For` are ignored.
+- **`edge-header`:** state it only when the host really sits behind that edge. Otherwise a client could write the header itself.
+- **There is no bypass:** no value such as `none`, `off` or `loopback`, and no setting that names a country. Unknown locations get `451` whatever the source.
+- **At startup** the server prints the stated source (never a path), so a recording shows which one was in force.
 
 **Privacy:** addresses are used for the lookup only. They are never stored, logged or returned. The app writes no request logs; a test checks that nothing is logged.
 
@@ -43,7 +49,51 @@ The database is not in the repo.
 
 The parser is strict. Any malformed, unsorted or overlapping line stops the server from starting, with its line number. `.gitignore` keeps `dbip-*.csv` files out of git.
 
-**Local use:** loopback addresses are not in the database, so requests from `127.0.0.1` get `451`. That is deliberate. How the local demo passes the gate (open question 4) is decided with M7. There is no bypass switch.
+**Local use:** loopback and private addresses are not in the database, so a browser on the same machine or the same local network gets `451`. That is deliberate, and there is no bypass switch. To get past the gate, a browser has to reach the server over a public address (`ip-database`) or through the edge (`edge-header`).
+
+## The no-US notice check (page and API)
+
+The Quest does not accept projects that enable trading for US users. This server enables no trading, turns US persons away, and never answers without the notice:
+
+- **API:** every answer carries `X-Notice: Not available to US persons.` and `X-Disclaimer`.
+  - `checkApiNotice` is the check.
+  - `noticeGuard` runs it as the last step before an answer leaves the server. Anything without the notice (a failure the app did not handle, for one) is replaced by a plain `500` that carries it.
+- **Page:** `checkPageNotice` wants the notice on its own and the disclaimer verbatim, in text a browser shows. A comment, a script or a style block does not count.
+  - A page shell that fails it is not served: `GET /` answers `503` with `page_without_notice`.
+  - The server does not start with such a shell in `WEB_DIR`.
+  - The page's own tests run the same check on every step of the buy flow.
+- **Wording:** these checks answer like every check here: "Allowed: within your limits" or "Blocked by your rule: ...".
+- **Below the app:** a request that is not valid HTTP, or that has an invalid `Host`, never reaches the app or its gates. The HTTP layer answers it with a bare `400` and no content, so nothing is served, and there is no notice on it.
+
+## The demo signing key (Base Sepolia only)
+
+Decided on 6 Dec 2026, for the demo. One throwaway key signs quotes as the escrow's `QUOTE_SIGNER` and relays the buyers' deposits, paying their gas in test ETH.
+
+- **Loaded from a file or an environment variable, and from nowhere else:**
+  - `DEMO_SIGNING_KEY_FILE` names a file that holds the key as 64 hex digits. It must be outside the repository and readable by its owner only (`chmod 600`), or the server refuses to start.
+  - `DEMO_SIGNING_KEY` holds the key itself. Prefer the file: a variable stays readable in the process's starting environment.
+  - Setting both is refused.
+  - The key is never written to the repository, printed or logged, and no error repeats it. `.gitignore` also covers `*.key`, `keys/` and `.env*`.
+- **Its address:** `pnpm --filter @riw/x402-server demo-address` prints it and starts nothing. That address is the deploy's `QUOTE_SIGNER`, and it needs test ETH for gas.
+- **Base Sepolia (84532) only:** with the key configured, the server refuses to start when the deployment file names another chain, or when the RPC answers `eth_chainId` with another one. A local anvil chain is refused too.
+- **Pause switch:** while the file named by `DEMO_PAUSE_FILE` exists, nothing is signed and nothing is relayed.
+  - It is looked at before every signature and every relay, so it works while the server runs.
+  - A pause file that cannot be looked at counts as paused.
+  - `DEMO_PAUSED=1` starts paused, until a restart without it.
+- **Caps:** at most 1.00 test USDC per quote, and at most 25.00 test USDC of signed quotes per UTC day.
+  - `DEMO_PER_QUOTE_CAP` and `DEMO_DAILY_CAP` can lower them. Raising them or switching them off is refused.
+  - A relay is held to the pause switch and the per-quote cap. It is not counted again: its quote was counted when it was signed.
+- **What the operator sees:** the three check wordings and no others, at startup and each time the answer changes. Nothing about a request or a buyer is printed.
+  - "Allowed: within your limits";
+  - "Needs your OK: ..." (the pause switch);
+  - "Blocked by your rule: ..." (a cap, or the chain).
+- **What a buyer sees:** `503` with a plain code, `quotes_paused` or `quote_limit_reached`. On a payment, the answer adds that nothing was relayed.
+- **Disclosed limits:**
+  - one key holds both roles, the quote signer and the relayer;
+  - the day's total is counted in memory, so a restart starts it again: the caps bound what one run signs, they are not a ledger;
+  - the day's total counts every signed quote, paid or not: 25 quotes of 1.00 use up the day, and after that quotes answer `quote_limit_reached` until 00:00 UTC or a restart;
+  - whoever can read the key file can sign quotes for this escrow, until the owner pauses new deposits on-chain;
+  - this is an arrangement for a demo with test funds, not a way to hold a key that matters.
 
 ## Routes
 
@@ -51,12 +101,13 @@ The parser is strict. Any malformed, unsorted or overlapping line stops the serv
 |---|---|---|
 | `GET /notice` | geo | the notice, the disclaimer and how to attest |
 | `GET /calls/:callId` | geo | the call's on-chain status (see below); `404` unknown, `400` malformed id, `502` if the chain read fails (no details) |
-| `POST /calls/quote` `{ "buyer": "0x..." }` | geo, attestation | `402` with the `escrow-3009` payment requirements; `503` without a quote signer and relayer; `400` bad body; `413` over 4 KB |
-| `POST /calls/quote` with `X-PAYMENT` | geo, attestation (again) | `200` with the receipt and `X-PAYMENT-RESPONSE`; `402` invalid payment (with a reason); `409` already paid; `400` malformed header; `502` chain unavailable or the deposit not confirmed |
+| `GET /` and `/app/*` (with `WEB_DIR`) | geo | the buyer page and its files; `503` `page_without_notice` if the page shell fails the notice check; `404` if it is not built |
+| `POST /calls/quote` `{ "buyer": "0x..." }` | geo, attestation | `402` with the `escrow-3009` payment requirements; `503` without a key (`quotes_disabled`), while paused (`quotes_paused`) or at a cap (`quote_limit_reached`); `400` bad body; `413` over 4 KB |
+| `POST /calls/quote` with `X-PAYMENT` | geo, attestation (again) | `200` with the receipt and `X-PAYMENT-RESPONSE`; `402` invalid payment (with a reason); `409` already paid; `400` malformed header; `502` chain unavailable or the deposit not confirmed; `503` while paused or above the per-quote cap (nothing was relayed) |
 
 ## The paid flow (`escrow-3009`)
 
-1. **Quote.** The server makes a fresh random quote id and signs the quote: buyer, terms (`DEFAULT_TERMS`, 1.00 test USDC) and an expiry 5 minutes ahead on the chain's clock. The `402` response's `extra` carries:
+1. **Quote.** The server makes a fresh random quote id and signs the quote: buyer, terms (`DEFAULT_TERMS`, 1.00 test USDC) and an expiry 5 minutes ahead on the chain's clock. The demo signing key's limits are asked right before it signs. The `402` response's `extra` carries:
    - the call id;
    - the signed quote;
    - the EIP-3009 `ReceiveWithAuthorization` the buyer signs: test USDC, to the escrow, nonce = call id, valid until the quote's last second.
@@ -69,7 +120,7 @@ The parser is strict. Any malformed, unsorted or overlapping line stops the serv
    - the authorization window open;
    - the buyer's signature valid for the buyer (EOA, verified off-chain);
    - the call not already paid.
-4. **Relay.** The relayer sends `depositWithAuthorization` through the Base adapter, which simulates it first. If the escrow or the token would reject it, nothing is sent and the reason comes back as `402`.
+4. **Relay.** The demo signing key's limits are asked once more, as the last check. Then the relayer sends `depositWithAuthorization` through the Base adapter, which simulates it first. If the escrow or the token would reject it, nothing is sent and the reason comes back as `402`.
 5. **Receipt.** Issued only after the transaction's `Deposited(callId, buyer, amount)` event is read back from its on-chain receipt and matches. It is never issued from headers.
    - **Replay:** a second payment for the same call answers `409`, and the escrow books a call id once.
 
@@ -97,22 +148,49 @@ Before reveal it carries nothing that could give the call away (threat model T7)
 
 ## Running it
 
-Environment variables only; none of them is a key.
+Environment variables only. The one that can hold a key is `DEMO_SIGNING_KEY`; prefer `DEMO_SIGNING_KEY_FILE`, which holds a path.
 
 | Variable | Default | |
 |---|---|---|
 | `DEPLOYMENT_FILE` | required | `deployments/<chain>.json` from `docs/DEPLOY.md` (addresses only; chain 84532 or 31337 only) |
-| `GEO_DB_PATH` | unset | DB-IP Lite country CSV |
-| `GEO_EDGE_HEADER` | unset | `cf-ipcountry` or `x-vercel-ip-country`, only behind a host that sets it |
+| `GEO_SOURCE` | required | the country source, stated: `ip-database` or `edge-header` |
+| `GEO_DB_PATH` | with `ip-database` | DB-IP Lite country CSV |
+| `GEO_EDGE_HEADER` | with `edge-header` | `cf-ipcountry` or `x-vercel-ip-country`, only behind a host that sets it |
 | `TRUST_PROXY` | `0` | trusted reverse proxies in front (0 to 5) |
 | `RPC_URL` | Base Sepolia: `https://sepolia.base.org` (public, no key); local: `http://127.0.0.1:8545` | |
 | `HOST` / `PORT` | `127.0.0.1` / `8402` | |
 | `WEB_DIR` | unset | the buyer page (`apps/web`, after `pnpm build:web`): served at `/` and `/app/*` behind the same gate |
+| `DEMO_SIGNING_KEY_FILE` | unset | the demo signing key's file: outside the repo, `chmod 600`. Unset: no key, and quotes answer `503` |
+| `DEMO_SIGNING_KEY` | unset | the key itself, instead of the file |
+| `DEMO_PAUSE_FILE` | unset | the pause switch: paused while this file exists |
+| `DEMO_PAUSED` | unset | `1` or `true`: start paused |
+| `DEMO_PER_QUOTE_CAP` | `1` | test USDC per quote; can only be lowered |
+| `DEMO_DAILY_CAP` | `25` | test USDC of signed quotes per UTC day; can only be lowered |
 
-At least one country source is required, or the server refuses to start.
+`GEO_SOURCE` is required, or the server refuses to start.
+
+**Paths** are absolute, or relative to `apps/x402-server`, where pnpm runs the script. From the repository root, `"$PWD/..."` gives an absolute one.
+
+Without a key (quotes answer `503`):
 
 ```bash
-DEPLOYMENT_FILE=deployments/base-sepolia.json GEO_DB_PATH=/path/to/dbip-country-lite.csv pnpm --filter @riw/x402-server start
+DEPLOYMENT_FILE="$PWD/deployments/base-sepolia.json" GEO_SOURCE=ip-database GEO_DB_PATH=/path/to/dbip-country-lite.csv pnpm --filter @riw/x402-server start
+```
+
+With the demo signing key and the buyer page:
+
+```bash
+DEPLOYMENT_FILE="$PWD/deployments/base-sepolia.json" GEO_SOURCE=ip-database GEO_DB_PATH=/path/to/dbip-country-lite.csv WEB_DIR="$PWD/apps/web" DEMO_SIGNING_KEY_FILE="$HOME/riw-keys/x402-demo.key" DEMO_PAUSE_FILE="$HOME/riw-keys/PAUSE" pnpm --filter @riw/x402-server start
+```
+
+To pause while it runs, create the pause file; to carry on, remove it:
+
+```bash
+touch "$HOME/riw-keys/PAUSE"
+```
+
+```bash
+rm "$HOME/riw-keys/PAUSE"
 ```
 
 There is no deployment yet. Any deploy first needs Patrick to run `docs/DEPLOY.md` step 0 (the read-only USDC check) and the dry run.
@@ -128,12 +206,16 @@ There is no deployment yet. Any deploy first needs Patrick to run `docs/DEPLOY.m
 - the `escrow-3009` codecs (strict, size-limited);
 - the paid flow with fakes: every refusal sends nothing, and a receipt comes only from a matching `Deposited` event;
 - the quote route's status codes;
-- the configuration;
-- the real HTTP server on a local socket.
+- the configuration, including the stated country source and every value that is not one;
+- the demo signing key: loading, refusals that never repeat the key, the chain rule, the pause switch and the caps;
+- the no-US notice check: the page shell, every route and every status the server answers with;
+- the real HTTP server on a local socket, with a fake RPC for the startup checks.
+
+Every key in these tests is generated when the test runs and thrown away with it. No key is written in the repository.
 
 CI fails below 80% line coverage in `src/`.
 
-`pnpm test:anvil` adds the paid flow end to end on a throwaway anvil chain: the real server, the escrow deployed by `contracts/script/Deploy.s.sol`, and real EIP-712 signatures by anvil's unlocked dev accounts (anvil signs, so no key exists). It covers:
+`pnpm test:anvil` adds the paid flow end to end on a throwaway anvil chain: the real server, the escrow deployed by `contracts/script/Deploy.s.sol`, and real EIP-712 signatures by anvil's unlocked dev accounts (anvil signs). It covers:
 - a gasless deposit (the buyer sends no transaction) with an on-chain receipt;
 - replay `409`;
 - a signature by someone other than the buyer, refused off-chain;
@@ -141,4 +223,7 @@ CI fails below 80% line coverage in `src/`.
 - an expired quote;
 - a buyer without test USDC, refused by the simulation (no transaction);
 - both gates on the retry;
-- startup refusing a quote signer that is not the escrow's.
+- startup refusing a quote signer that is not the escrow's;
+- the pause switch and the caps through the real server: `503`, and nothing relayed;
+- a key generated when the test runs, signing a quote and relaying a deposit, to cover a server that holds its key;
+- the demo signing key refusing the local chain.

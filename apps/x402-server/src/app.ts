@@ -5,6 +5,8 @@ import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { GeoInput, GeoResult } from './geo/resolve.ts';
 import { isBlocked } from './geo/resolve.ts';
+import { type Check, RefusedError } from './limits.ts';
+import { DISCLAIMER_HEADER, NOTICE_HEADER, checkPageNotice } from './noticeCheck.ts';
 import type { PaidFlow, PayResult } from './paid.ts';
 import {
   PAYMENT_HEADER,
@@ -58,6 +60,12 @@ function wantsHtml(accept: string | undefined): boolean {
 
 const SCRIPT = /^[a-z][a-z0-9-]*\.js$/;
 
+/**
+ * What a buyer is told when the signing key's limits did not allow a quote or a relay: a plain code. The check's own
+ * wording ("Needs your OK", "Blocked by your rule") is for the operator and stays on the operator's console.
+ */
+const refusalCode = (check: Check) => (check.verdict === 'needs_ok' ? 'quotes_paused' : 'quote_limit_reached');
+
 function remoteAddress(env: Bindings | undefined): string | undefined {
   // env is undefined when the app is called without the node adapter; that must fail closed, not throw.
   return env?.incoming?.socket?.remoteAddress;
@@ -66,14 +74,15 @@ function remoteAddress(env: Bindings | undefined): string | undefined {
 /**
  * The x402 server's HTTP app. Order matters: the notice headers go on every response, then the geo gate runs on
  * every route (unknown routes included), then the routes. Paid routes also need the attestation. Nothing is logged.
+ * This project enables no trading; US persons are turned away with 451 before any route runs.
  */
 export function createApp(deps: AppDeps): Hono<{ Bindings: Bindings }> {
   const app = new Hono<{ Bindings: Bindings }>();
 
   app.use('*', async (c, next) => {
     await next();
-    c.header('x-notice', NO_US_NOTICE);
-    c.header('x-disclaimer', DISCLAIMER);
+    c.header(NOTICE_HEADER, NO_US_NOTICE);
+    c.header(DISCLAIMER_HEADER, DISCLAIMER);
     c.header('x-content-type-options', 'nosniff');
     c.header('referrer-policy', 'no-referrer');
     if ((c.res.headers.get('content-type') ?? '').includes('text/html')) {
@@ -116,7 +125,17 @@ export function createApp(deps: AppDeps): Hono<{ Bindings: Bindings }> {
       }
       return c.body(body, 200, { 'content-type': type });
     };
-    app.get('/', (c) => serve(c, join(webDir, 'index.html'), 'text/html; charset=utf-8'));
+    // The page is served only when it shows the no-US notice and the disclaimer (noticeCheck.ts).
+    app.get('/', async (c) => {
+      let shell: string;
+      try {
+        shell = await readFile(join(webDir, 'index.html'), 'utf8');
+      } catch {
+        return c.json({ error: 'not_found' }, 404);
+      }
+      if (checkPageNotice(shell).verdict !== 'allowed') return c.json({ error: 'page_without_notice', ...notice }, 503);
+      return c.body(shell, 200, { 'content-type': 'text/html; charset=utf-8' });
+    });
     // Only the stylesheet and compiled scripts by plain names: nothing else in the directory is reachable.
     app.get('/app/:file', (c) => {
       const file = c.req.param('file');
@@ -183,6 +202,8 @@ export function createApp(deps: AppDeps): Hono<{ Bindings: Bindings }> {
             return c.json({ error: 'chain_unavailable' }, 502);
           case 'receipt_mismatch':
             return c.json({ error: 'receipt_not_confirmed' }, 502);
+          case 'refused':
+            return c.json({ error: refusalCode(result.check), detail: 'nothing was relayed' }, 503);
         }
       }
 
@@ -198,7 +219,8 @@ export function createApp(deps: AppDeps): Hono<{ Bindings: Bindings }> {
           { x402Version: X402_VERSION, error: 'payment_required', accepts: [requirements], ...notice },
           402,
         );
-      } catch {
+      } catch (error) {
+        if (error instanceof RefusedError) return c.json({ error: refusalCode(error.check) }, 503);
         return c.json({ error: 'chain_unavailable' }, 502);
       }
     },

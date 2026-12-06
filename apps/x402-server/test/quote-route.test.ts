@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ATTESTATION_HEADER, ATTESTATION_TEXT, createApp } from '../src/app.ts';
 import { parseCountryCsv } from '../src/geo/dbip.ts';
 import { createCountryResolver } from '../src/geo/resolve.ts';
+import { type Check, RefusedError, blocked, needsOk } from '../src/limits.ts';
 import type { PaidFlow, PayResult } from '../src/paid.ts';
 import { PAYMENT_HEADER, PAYMENT_RESPONSE_HEADER, encodePayment, quoteToJson } from '../src/payment.ts';
 import { VIEWS } from './fixtures/views.ts';
@@ -46,6 +47,13 @@ function app(paid?: PaidFlow) {
 }
 
 const attested = { [ATTESTATION_HEADER]: ATTESTATION_TEXT, 'content-type': 'application/json' };
+
+// What the demo signing key's limits answer (src/limits.ts). The wording is for the operator.
+const PAUSED = needsOk('the pause switch is on, so nothing is signed or relayed');
+const CAPPED = blocked(
+  "this quote would take today's total above the daily cap of 25.00 test USDC; the count starts again at 00:00 UTC",
+);
+const OPERATOR_WORDING = /your (?:OK|rule|limits)|pause switch|daily cap|per-quote cap/i;
 
 function post(a: ReturnType<typeof app>, from: string, headers: Record<string, string>, body?: string) {
   return a.request(
@@ -116,6 +124,22 @@ describe('POST /calls/quote: the quote', () => {
     expect(res.status).toBe(502);
     expect(await res.text()).not.toContain('secret');
   });
+
+  const refusals: [string, Check, string][] = [
+    ['the pause switch is on', PAUSED, 'quotes_paused'],
+    ['a cap is reached', CAPPED, 'quote_limit_reached'],
+  ];
+  it.each(refusals)(
+    '503 with a plain code when %s: the check wording stays with the operator',
+    async (_n, check, code) => {
+      const flow = { ...fakeFlow(), quote: () => Promise.reject(new RefusedError(check)) };
+      const res = await post(app(flow), DE, attested, JSON.stringify({ buyer: BUYER }));
+      expect(res.status).toBe(503);
+      const text = await res.text();
+      expect(JSON.parse(text)).toEqual({ error: code });
+      expect(text).not.toMatch(OPERATOR_WORDING);
+    },
+  );
 });
 
 describe('POST /calls/quote with X-PAYMENT: the paid retry', () => {
@@ -154,11 +178,28 @@ describe('POST /calls/quote with X-PAYMENT: the paid retry', () => {
     [{ kind: 'already_paid', callId: CALL_ID }, 409, { error: 'already_paid', callId: CALL_ID }],
     [{ kind: 'chain_unavailable' }, 502, { error: 'chain_unavailable' }],
     [{ kind: 'receipt_mismatch' }, 502, { error: 'receipt_not_confirmed' }],
+    [{ kind: 'refused', check: PAUSED }, 503, { error: 'quotes_paused' }],
+    [{ kind: 'refused', check: CAPPED }, 503, { error: 'quote_limit_reached' }],
   ];
   it.each(outcomes)('maps %j to %i', async (result, status, body) => {
     const res = await post(app(fakeFlow(result)), DE, { ...attested, [PAYMENT_HEADER]: paymentHeader });
     expect(res.status).toBe(status);
     expect(await res.json()).toMatchObject(body);
     expect(res.headers.get(PAYMENT_RESPONSE_HEADER)).toBeNull();
+  });
+
+  it('a payment refused by the limits gets the plain code only, and says that nothing was relayed', async () => {
+    for (const [check, code] of [
+      [PAUSED, 'quotes_paused'],
+      [CAPPED, 'quote_limit_reached'],
+    ] as const) {
+      const res = await post(app(fakeFlow({ kind: 'refused', check })), DE, {
+        ...attested,
+        [PAYMENT_HEADER]: paymentHeader,
+      });
+      const text = await res.text();
+      expect(JSON.parse(text)).toEqual({ error: code, detail: 'nothing was relayed' });
+      expect(text).not.toMatch(OPERATOR_WORDING);
+    }
   });
 });

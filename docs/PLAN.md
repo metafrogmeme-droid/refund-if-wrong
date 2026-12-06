@@ -3,7 +3,7 @@
 > Hackathon demo on Base Sepolia with test USDC only. Calls are demo outputs, not investment advice or a
 > recommendation to trade. Not available to US persons. Unaudited.
 
-Status: M1 to M7 merged (core, escrow, price settlement against a labelled mock feed, Base adapter with deploy script and runbook, x402 server with geo-block, attestation and the escrow-3009 paid flow, seller agent stub with dry run by default, buyer page with demo script and README). Nothing deployed. Source of truth: [`CLAUDE_BRIEF.md`](../CLAUDE_BRIEF.md).
+Status: M1 to M7 merged (core, escrow, price settlement against a labelled mock feed, Base adapter with deploy script and runbook, x402 server with geo-block, attestation and the escrow-3009 paid flow, seller agent stub with dry run by default, buyer page with demo script and README). R1 (6 Dec 2026): submission-ready, with the x402 server's demo signing key, the stated country source and the no-US notice check. Nothing deployed. Source of truth: [`CLAUDE_BRIEF.md`](../CLAUDE_BRIEF.md).
 Threat model: [`THREAT_MODEL.md`](THREAT_MODEL.md). Reused-code register: [`PROVENANCE.md`](PROVENANCE.md).
 Open questions are at the end of this file and in the PR #0 description. Where something is undecided, this plan
 gives a **proposal** and the matching open question. Nothing here is a final decision until Patrick answers.
@@ -223,14 +223,18 @@ Buyer                      x402-server (geo gate)                 Escrow (Base S
 Per Patrick (22 Nov 2026): a geo-block **and** the notice.
 
 - **IP-based country check in server middleware**, used on every route of the single origin (UI and API).
-  Resolver order:
-  1. a trusted edge header, only if the host is configured to send one (`CF-IPCountry`, `x-vercel-ip-country`);
-  2. a local DB-IP Lite country database (CC BY 4.0, no key, downloaded by a human).
-  An **unresolved country is blocked**.
+  The host states one country source in `GEO_SOURCE` (decided on 6 Dec 2026); nothing is inferred:
+  - `edge-header`: a trusted edge header, only if the host really sits behind that edge (`CF-IPCountry`,
+    `x-vercel-ip-country`);
+  - `ip-database`: a local DB-IP Lite country database (CC BY 4.0, no key, downloaded by a human).
+
+  An **unresolved country is blocked**, and there is no bypass.
 - US → `451 Unavailable For Legal Reasons`, with a page that shows the notice.
 - **Attestation:** "I am not a US person" must be confirmed before any paid call. Without it the server returns
   403 and issues no quote.
-- **Notice:** "Not available to US persons" on every page, plus the verbatim disclaimer.
+- **Notice:** "Not available to US persons" on every page, plus the verbatim disclaimer. Since R1 a check keeps
+  both on the page and on every API answer: a page without them is not served, and an answer without them is
+  not sent (`apps/x402-server/src/noticeCheck.ts`).
 - **Privacy:** IP addresses are not stored or logged.
 - **Tests:** US → 451, unknown → 451, non-US without attestation → 403, non-US with attestation → 402 quote.
   The same checks run again on the paid retry.
@@ -266,7 +270,7 @@ interface ChainAdapter {
 - **EVM version:** `cancun`, changed from `paris` in M2b.
   - OpenZeppelin 5.6's EIP712 (used for quote signatures) needs `MCOPY`, which is Cancun-only.
   - Base Sepolia, the MVP chain, supports Cancun.
-  - Proof of Call found QIE at Shanghai level, so the post-5 Dec QIE/HSK adapters will need their own build profile, or a verified Shanghai-compatible EIP-712 implementation.
+  - Proof of Call found QIE at Shanghai level, so the later QIE/HSK adapters will need their own build profile, or a verified Shanghai-compatible EIP-712 implementation.
 - **Immutables:** `usdc`, `seller`, `quoteSigner`. Not upgradeable: no proxy, no `delegatecall`, no
   `selfdestruct`.
 - **Owner can only:** pause or unpause **new deposits**. No function moves escrowed funds. Refund, settle and
@@ -288,9 +292,9 @@ interface ChainAdapter {
 
 ## 11. Milestones (each a small draft PR)
 
-Today is Mon 23 Nov 2026. Deadline: 23:59 UTC Sat 5 Dec 2026. Plan to finish on 5 Dec.
-The Quest Page (read 26 Nov 2026) gives 23:59 UTC Sat 12 Dec 2026 as the official deadline. Patrick decided on 26 Nov
-to keep 5 Dec as the target (open question 16).
+This plan was written on Mon 23 Nov 2026. **Deadline: 23:59 UTC on Sat 12 Dec 2026 (00:59 CET on Sun 13 Dec)**, the Quest's
+own (the Quest Page, read on 26 Nov and again on 6 Dec 2026). The target was 5 Dec until 6 Dec 2026; since R1 the
+plan runs to the Quest's deadline, 12 Dec (open question 16). The targets in the table are the original ones.
 
 | PR | Scope | Target |
 |---|---|---|
@@ -304,10 +308,11 @@ to keep 5 Dec as the target (open question 16).
 | M6 Seller agent | dry-run by default; CSPRNG salt; local gitignored opening store; `--live` testnet only | Tue 1 Dec |
 | M7 Web + docs | buy flow, receipt, settlement, notice, verbatim disclaimer, "MOCK FEED" label; README; `DEMO.md` script | **Wed 2 Dec** (MVP feature-complete) |
 | Drafts | Loom script, README polish, X post draft, submission-form draft in `docs/submission/`. Nothing is posted or submitted | 3–4 Dec |
-| Submit | only with Patrick's explicit yes | by 5 Dec, before 23:59 UTC |
+| R1 Submission-ready | the x402 server's demo signing key (Base Sepolia only, pause switch, caps); the stated country source; the no-US notice check on the page and the API; the dates moved to the Quest deadline | Sun 6 Dec |
+| Submit | only with Patrick's explicit yes | before 23:59 UTC on Sat 12 Dec |
 
-PRs stack, each based on the previous branch, unless Patrick merges earlier ones (open question 15). After 5 Dec,
-each new adapter is its own small PR, testnet first, with the identical seal format: Solana devnet, Arbitrum
+PRs stack, each based on the previous branch, unless Patrick merges earlier ones (open question 15). After the
+submission, each new adapter is its own small PR, testnet first, with the identical seal format: Solana devnet, Arbitrum
 Sepolia, other EVM L2s, QIE, HSK, NEAR, Concordium, Injective.
 
 ## 12. CI (GitHub Actions, every push and PR)
@@ -330,23 +335,33 @@ General:
 | `security.yml` | gitleaks over the full git history (`--redact --exit-code 1`); `semgrep scan --error` with `p/default`, `p/secrets` and the registry's Solidity rules (`p/smart-contracts`) | PR #0 |
 | `ci.yml`: TypeScript | `prettier --check`; eslint (typescript-eslint strict-type-checked); `tsc --noEmit` strict with `noUncheckedIndexedAccess`; vitest + v8 coverage. **Fails below 90% lines in `packages/core`** and 80% in `apps/x402-server` | M1 (live; the x402-server threshold live since M5a) |
 | `ci.yml`: contracts | `forge fmt --check`; solhint; `forge build --sizes`; `forge test` (CI profile: fuzz 2000 runs, invariants 256 × 100); `forge coverage --report lcov` plus a check that **fails below 90% lines** on `contracts/src` (mocks excluded) | M2a (live); invariant tests live since M2b |
-| `ci.yml`: adapter | `pnpm test:anvil`: the Base adapter's unit and integration tests against a local anvil chain, deployed by `contracts/script/Deploy.s.sol` with anvil's unlocked dev accounts (no keys, no RPC endpoints); the generated ABI must match the Foundry build. **Fails below 90% lines in `packages/adapter-base/src`** | M4 |
-| `ci.yml`: claims | test that the disclaimer is verbatim in the README and the UI; banned-phrase check over README, UI and `docs/submission`; X post drafts postable as written (`test/submission.test.ts`) | M1 / M7; `docs/submission` since the drafts |
+| `ci.yml`: adapter | `pnpm test:anvil`: the Base adapter's unit and integration tests against a local anvil chain, deployed by `contracts/script/Deploy.s.sol` with anvil's unlocked dev accounts (no stored keys, no RPC endpoints); the generated ABI must match the Foundry build. **Fails below 90% lines in `packages/adapter-base/src`** | M4 |
+| `ci.yml`: claims | test that the disclaimer is verbatim in the README and the UI; banned-phrase check over README, UI and `docs/submission`; X post drafts postable as written (`test/submission.test.ts`); since R1 also the deadline stated the same way in every document, the form's Quest Period answers, the no-US notice and the mock feed label | M1 / M7; `docs/submission` since the drafts; R1 |
 
 Invariant tests (M2b): every deposit ends in exactly one of paid or refunded, and the escrow's USDC balance
 always covers open deposits plus credited balances.
 
 ## 13. Open questions (also in the PR #0 description)
 
-**Parked on 25 Nov 2026, with these placeholders in force until Patrick decides:**
+**Decided on 6 Dec 2026 (R1), as defaults that Patrick can change:**
 
-- **How demo keys are delivered** (the quote signer, the relayer and the seller):
-  - nothing in the repo loads a key;
-  - the x402 server answers `503` to quotes unless a quote signer and a relayer are injected in code;
+- **The x402 server's demo signing key:** one throwaway key signs quotes and relays deposits.
+  - It is loaded from a file outside the repository or from an environment variable, never from the repository.
+  - It refuses every chain but Base Sepolia (84532), a local test chain included.
+  - It sits behind a pause switch and caps: 1.00 test USDC per quote and 25.00 test USDC per UTC day, which the
+    settings can only lower.
+  - Without it the server holds no key and answers `503` to quotes, as before.
+  - Details and disclosed limits: `apps/x402-server/README.md` and threat model T18.
+- **The recording host's country source is stated:** the host sets `GEO_SOURCE` to `ip-database` or
+  `edge-header`. Nothing is inferred, there is no bypass, and unknown locations, loopback included, still get `451`.
+
+**Still parked (from 25 Nov 2026), with these placeholders in force until Patrick decides:**
+
+- **How the seller key is delivered:**
   - the seller agent's `--live` is refused (exit code 2);
-  - the anvil tests use anvil's dev accounts.
+  - the anvil tests use anvil's dev accounts;
+  - so on Base Sepolia the seal, the reveal and the settlement still wait for this decision.
 - **US territories:** blocked together with the US (AS, GU, MP, PR, UM, VI).
-- **Geo-block for the local demo:** fail closed, with no bypass switch. Loopback gets `451` unless a trusted edge header is configured or the database contains the address.
 - **The x402 scheme:** the custom `escrow-3009` scheme with its buyer helper stays. Standard `exact` clients cannot pay it.
 
 **Answered on 25 Nov 2026:** a local backup of the seller agent's opening store, kept by Patrick, is enough for the demo (`DEPLOY.md` step 8).
@@ -394,7 +409,8 @@ always covers open deposits plus credited balances.
     the brief's summary (track, required tags, network, Quest Period dates)?
     **Read on 26 Nov 2026** (the Quest Page and the Official Rules, read only; details in `docs/submission/README.md`):
     - **Deadline:** the Quest Period runs 5 Nov to 12 Dec 2026, and the Quest Page says to submit by 23:59 UTC on
-      **12 Dec 2026**, not 5 Dec as in the brief. **Decided 26 Nov 2026: 5 Dec stays the target.**
+      **12 Dec 2026**. The target stayed 5 Dec until 6 Dec 2026; since R1 it is the Quest's deadline, 12 Dec, and
+      the brief says so too.
     - **X post: decided 26 Nov 2026.** Version A, one standard post with the Loom link (`docs/submission/x-post.md`).
     - **Unchanged:** the track (Agentic Stock Finance), the X post with a video demo tagging @buildonbase, the
       Submission Form with the post's link and the track, testnet allowed, and "what was built during the Quest
@@ -405,3 +421,7 @@ always covers open deposits plus credited balances.
       "sections 10 and 15".
     - **Not evaluated:** the Quest Page links a "Tokenized Stocks API" for tokenized-stock reference values. The demo
       keeps the labelled mock feed (question 2).
+
+    **Read again on 6 Dec 2026:** the deadline, the track and what a Submission is are unchanged, and the
+    Submission Form is still not linked. Noted for the form: the entry paths under "Who Can Enter" ("Build
+    Something New" and "Grow What You've Launched"), which are not tracks (`docs/submission/form.md`).

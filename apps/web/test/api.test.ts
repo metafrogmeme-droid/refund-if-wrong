@@ -43,6 +43,8 @@ describe('requestQuote', () => {
     [451, { error: 'unavailable_in_region' }, { kind: 'blocked' }],
     [403, { error: 'attestation_required' }, { kind: 'attestation_required' }],
     [503, { error: 'quotes_disabled' }, { kind: 'disabled' }],
+    [503, { error: 'quotes_paused' }, { kind: 'disabled' }],
+    [503, { error: 'quote_limit_reached' }, { kind: 'disabled' }],
     [502, { error: 'chain_unavailable' }, { kind: 'error', message: 'chain_unavailable' }],
     [402, { accepts: [] }, { kind: 'error', message: 'unexpected payment requirements' }],
   ])('maps %i', async (status, body, expected) => {
@@ -70,6 +72,9 @@ describe('submitPayment', () => {
     [451, {}, { kind: 'blocked' }],
     [403, {}, { kind: 'attestation_required' }],
     [502, { error: 'receipt_not_confirmed' }, { kind: 'error', message: 'receipt_not_confirmed' }],
+    // The server stopped taking payments after the quote (paused, or at a limit): nothing was relayed.
+    [503, { error: 'quotes_paused', detail: 'nothing was relayed' }, { kind: 'disabled' }],
+    [503, { error: 'quote_limit_reached', detail: 'nothing was relayed' }, { kind: 'disabled' }],
   ])('maps %i', async (status, body, expected) => {
     expect(await submitPayment(fakeFetch(status, body).fetch, 'x')).toEqual(expected);
   });

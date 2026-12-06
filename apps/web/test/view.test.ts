@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { initialState, type State } from '../src/flow.ts';
 import { DBIP_ATTRIBUTION, DISCLAIMER, MOCK_FEED_NOTICE, NO_US_NOTICE } from '../src/notice.ts';
 import { renderApp, renderStatus } from '../src/view.ts';
+import { checkPageNotice } from '../../x402-server/src/noticeCheck.ts';
 import { BUYER, CALL_ID, serverRequirements } from './fixtures.ts';
 
 const FEED = '0x00000000000000000000000000000000000000fe';
@@ -29,6 +30,50 @@ describe('renderApp: on every screen', () => {
     expect(html).toContain(MOCK_FEED_NOTICE);
     expect(html).toContain('MOCK FEED');
     expect(html).toContain(DBIP_ATTRIBUTION);
+  });
+});
+
+// The no-US-users notice check on the page: every step of the flow, with and without an error or a looked-up call,
+// passes the same check the server runs before it serves the page shell (apps/x402-server/src/noticeCheck.ts).
+describe('renderApp: the no-US notice check on every step', () => {
+  const RECEIPT = { callId: CALL_ID, txHash: `0x${'44'.repeat(32)}`, status: 'Paid' };
+
+  async function everyStep(): Promise<[string, State][]> {
+    const requirements = await serverRequirements();
+    const connected = { account: BUYER, chainId: 84532, attested: true };
+    return [
+      ['start', initialState()],
+      ['start, with an error', state({ error: 'No wallet found.' })],
+      ['connected', state({ step: 'connected', ...connected })],
+      ['quoted', state({ step: 'quoted', ...connected, requirements, problems: [] })],
+      ['quoted, with problems', state({ step: 'quoted', ...connected, requirements, problems: ['wrong chain'] })],
+      ['quoted, the server not taking payments', state({ step: 'quoted', ...connected, requirements, error: 'x' })],
+      ['paid', state({ step: 'paid', ...connected, receipt: RECEIPT })],
+      ['paid, with its status', state({ step: 'paid', ...connected, receipt: RECEIPT, status: RECEIPT })],
+      ['blocked', state({ step: 'blocked' })],
+      ['a looked-up call', state({ lookup: { callId: CALL_ID, status: RECEIPT, error: null } })],
+      ['busy', state({ busy: true })],
+    ];
+  }
+
+  it('covers all five steps of the flow', async () => {
+    const steps = new Set((await everyStep()).map(([, s]) => s.step));
+    expect([...steps].sort()).toEqual(['blocked', 'connected', 'paid', 'quoted', 'start']);
+  });
+
+  it('every step passes the check: the no-US notice on its own, and the disclaimer verbatim', async () => {
+    for (const [name, s] of await everyStep()) {
+      const html = renderApp(s);
+      expect(checkPageNotice(html), name).toEqual({ verdict: 'allowed', text: 'Allowed: within your limits' });
+      expect(html, name).toContain(`<strong>${NO_US_NOTICE}</strong>`);
+      expect(html, name).toContain(MOCK_FEED_NOTICE);
+    }
+  });
+
+  it('the blocked step says so again in its own words, and offers nothing to buy', () => {
+    const html = renderApp(state({ step: 'blocked' }));
+    expect(html.split(NO_US_NOTICE).length - 1).toBeGreaterThanOrEqual(3);
+    expect(html).not.toMatch(/data-action="(?:connect|quote|pay)"/);
   });
 });
 

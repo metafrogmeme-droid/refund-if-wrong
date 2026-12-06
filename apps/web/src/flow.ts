@@ -46,6 +46,9 @@ export interface FlowDeps {
 
 const CALL_ID = /^0x[0-9a-fA-F]{64}$/;
 
+/** Whatever the server's reason (no key configured, paused, at a limit), the buyer gets the same plain sentence. */
+const NOT_TAKING_PAYMENTS = 'This server is not taking payments right now.';
+
 /**
  * The buy flow: connect a wallet, attest, get a quote (402), let the wallet sign the EIP-3009 authorization, pay
  * through the server (which relays it to the escrow), then follow the call's status.
@@ -121,7 +124,7 @@ export function createFlow(deps: FlowDeps) {
             set({ error: `The server needs the attestation "${ATTESTATION_TEXT}".` });
             return;
           case 'disabled':
-            set({ error: 'This server is not taking payments right now (no quote signer is configured).' });
+            set({ error: NOT_TAKING_PAYMENTS });
             return;
           case 'error':
             set({ error: `Could not get a quote: ${outcome.message}` });
@@ -167,6 +170,9 @@ export function createFlow(deps: FlowDeps) {
             return;
           case 'attestation_required':
             set({ error: `The server needs the attestation "${ATTESTATION_TEXT}".` });
+            return;
+          case 'disabled':
+            set({ error: `${NOT_TAKING_PAYMENTS} Nothing was paid.` });
             return;
           case 'error':
             set({
