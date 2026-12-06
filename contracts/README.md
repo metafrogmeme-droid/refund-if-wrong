@@ -38,7 +38,7 @@
   - `USDC`, `SELLER` and `QUOTE_SIGNER` are immutable.
 - **EVM target `cancun`:**
   - Base Sepolia supports it, and OpenZeppelin 5.6's EIP712 needs `MCOPY`.
-  - Chains below Cancun will need their own build profile when those adapters come (after 5 Dec).
+  - Chains below Cancun will need their own build profile when those adapters come (after the submission).
 
 ### MockPriceFeed (`src/mocks/MockPriceFeed.sol`)
 

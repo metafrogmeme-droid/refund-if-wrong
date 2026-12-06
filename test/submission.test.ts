@@ -1,6 +1,6 @@
 // Checks on the submission drafts in docs/submission: the X post must be postable as written, and every draft must
 // stay within the brief (section 8) and the Quest's Official Rules (sections 5 and 6). Nothing here posts anything.
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DISCLAIMER } from '../packages/core/src/index.ts';
 
@@ -71,6 +71,30 @@ describe('docs/submission/x-post.md', () => {
   it('fits X’s 280-character limit, with the link counted as 23', () => {
     expect(xLength(post?.text ?? 'x'.repeat(281))).toBeLessThanOrEqual(280);
   });
+
+  it('states its own length, and the stated length is the real one', () => {
+    const stated = /Today it is (\d+)\./.exec(read('docs/submission/x-post.md'))?.[1];
+    expect(stated).toBeDefined();
+    expect(Number(stated)).toBe(xLength(post?.text ?? ''));
+  });
+
+  it('tags @buildonbase and nobody else, and carries no hashtag and no cashtag (no token is promoted)', () => {
+    const text = post?.text ?? '';
+    expect(text.match(/@\w+/g)).toEqual(['@buildonbase']);
+    expect(text).not.toMatch(/#\w/);
+    expect(text).not.toMatch(/\$[A-Za-z]/);
+  });
+
+  it('is three lines: what it is, the video, the disclaimer', () => {
+    const lines = (post?.text ?? '').split('\n');
+    expect(lines).toHaveLength(3);
+    expect(lines[1]).toMatch(VIDEO_LINK);
+    expect(lines[2]).toBe(DISCLAIMER);
+  });
+
+  it('says when it has to be out: the form needs its link before the deadline', () => {
+    expect(squash(read('docs/submission/x-post.md'))).toContain(DEADLINE_TEXT);
+  });
 });
 
 describe('docs/submission/video-script.md', () => {
@@ -96,10 +120,193 @@ describe('docs/submission/video-script.md', () => {
 
 describe('docs/submission/form.md', () => {
   const form = read('docs/submission/form.md');
+  const text = squash(form);
 
   it('names the track and says what was built during the Quest Period (Official Rules section 6)', () => {
     expect(form).toContain('Agentic Stock Finance');
     expect(form).toMatch(/^## What was built during the Quest Period/m);
+  });
+
+  it('says when the repository started and that all of it falls inside the Quest Period', () => {
+    const built = squash(form.split(/^## What was built during the Quest Period.*$/m)[1]?.split(/^## /m)[0] ?? '');
+    expect(built).toContain('5 Nov to 12 Dec 2026');
+    expect(built).toMatch(/created on 22 Nov 2026/);
+    expect(built).toMatch(/everything in it was written during the Quest Period/);
+    // Every merged pull request is in the table, and the one that made this entry submission-ready.
+    for (let pr = 1; pr <= 14; pr++) expect(built, `PR #${pr}`).toMatch(new RegExp(`#${pr}\\b`));
+    expect(built).toMatch(/\bR1\b/);
+    expect(built).not.toMatch(/Add any later milestones/);
+  });
+
+  it('gives the entry path as the Quest Page words it: Build Something New, with no token launched', () => {
+    expect(text).toContain('Build Something New');
+    expect(text).toMatch(/\$RCLAW[^.]*\bminted\b[^.]*\bnot launched\b/);
+    expect(text).toMatch(/has no token/);
+    expect(text).not.toMatch(/\b(?:we|team) (?:has |have )?launched (?:a|the|our) token\b/i);
+  });
+
+  it('says testnet only and test funds only, in so many words', () => {
+    expect(text).toMatch(/\*\*Testnet only[.:]\*\*/);
+    expect(text).toMatch(/\*\*Test funds only[.:]\*\*/);
+    expect(text).toContain('Base Sepolia (chain id 84532)');
+    expect(text).toMatch(/No mainnet/);
+    expect(text).toMatch(/no real funds/i);
+  });
+
+  it('says no US users, and that the project enables no trading', () => {
+    expect(text).toMatch(/\*\*No US users[.:]\*\*/);
+    expect(text).toMatch(/enables no trading/);
+    expect(text).toMatch(/451/);
+  });
+
+  it('keeps the mock feed labelled', () => {
+    expect(text).toContain('MOCK FEED');
+    expect(text).toMatch(/synthetic prices/);
+  });
+
+  it('states the deadline', () => {
+    expect(text).toContain(DEADLINE_TEXT);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The deadline. The target was 5 Dec until 6 Dec 2026; it is now the Quest's own deadline.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** How every document states the deadline. */
+const DEADLINE_TEXT = '23:59 UTC on Sat 12 Dec 2026 (00:59 CET on Sun 13 Dec)';
+const DEADLINE = new Date('2026-12-12T23:59:00Z');
+
+/** Every markdown document in the repository (not the dependencies' own). */
+function markdown(): string[] {
+  const dir = (path: string) =>
+    readdirSync(new URL(path, root))
+      .filter((f) => f.endsWith('.md'))
+      .map((f) => `${path}${f}`);
+  const readmes = (path: string) =>
+    readdirSync(new URL(path, root))
+      .map((name) => `${path}${name}/README.md`)
+      .filter((readme) => existsSync(new URL(readme, root)));
+  return [
+    'README.md',
+    'CLAUDE_BRIEF.md',
+    'contracts/README.md',
+    ...dir('docs/'),
+    ...dir('docs/submission/'),
+    ...readmes('apps/'),
+    ...readmes('packages/'),
+  ];
+}
+
+describe('the deadline', () => {
+  it('is a Saturday in UTC, and 00:59 on Sunday 13 Dec in CET, as the documents say', () => {
+    expect(DEADLINE.getUTCDay()).toBe(6);
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Europe/Berlin',
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(DEADLINE);
+    const part = (type: string) => parts.find((p) => p.type === type)?.value;
+    expect([part('weekday'), part('day'), part('month'), part('hour'), part('minute')]).toEqual([
+      'Sun',
+      '13',
+      'Dec',
+      '00',
+      '59',
+    ]);
+  });
+
+  it.each(['CLAUDE_BRIEF.md', 'docs/PLAN.md', 'docs/DEMO.md', 'docs/submission/README.md'])(
+    '%s states it, in UTC and in CET',
+    (path) => {
+      expect(squash(read(path))).toContain(DEADLINE_TEXT);
+    },
+  );
+
+  it('the documents are found', () => {
+    expect(markdown()).toEqual(
+      expect.arrayContaining([
+        'README.md',
+        'CLAUDE_BRIEF.md',
+        'docs/PLAN.md',
+        'docs/DEMO.md',
+        'docs/submission/form.md',
+        'apps/x402-server/README.md',
+        'packages/adapter-base/README.md',
+      ]),
+    );
+  });
+
+  // What an out-of-date document would still say.
+  const STALE = [
+    /5 Dec(?: 2026)? (?:stays|is|remains) the (?:target|deadline)/i,
+    /\b(?:by|after|post-) ?5 Dec\b/i,
+    /deadline:? 23:59 UTC (?:on )?Sat 5 Dec/i,
+    /finish (?:on )?5 Dec/i,
+    /fits 5 dec/i,
+  ];
+  const paragraphs = (text: string) => text.split(/\n\s*\n/);
+
+  it.each(markdown())('%s does not present 5 Dec as the target any more', (path) => {
+    const text = read(path);
+    for (const stale of STALE) expect(text, `${path} matches ${stale}`).not.toMatch(stale);
+    // 5 Dec may still be named as history, but only next to the deadline that replaced it.
+    for (const paragraph of paragraphs(text)) {
+      if (/\b5 Dec\b/i.test(paragraph)) expect(paragraph, `${path}: ${paragraph.slice(0, 80)}`).toMatch(/\b12 Dec\b/);
+    }
+  });
+
+  it('the stale-date check catches the old wording, and allows the history note', () => {
+    for (const old of [
+      'Deadline 23:59 UTC Sat 5 Dec 2026 (00:59 CET Sun 6 Dec; plan to finish 5 Dec).',
+      '**Decided on 26 Nov 2026: 5 Dec stays the target**',
+      "| Submit | only with Patrick's explicit yes | by 5 Dec, before 23:59 UTC |",
+      'After 5 Dec, each new adapter is its own small PR.',
+      'the post-5 Dec QIE/HSK adapters',
+      '2. MVP SCOPE (FITS 5 DEC, ONE CHAIN ONLY)',
+    ]) {
+      expect(
+        STALE.some((stale) => stale.test(old)),
+        old,
+      ).toBe(true);
+    }
+    const history = 'The target was 5 Dec until 6 Dec 2026. It is now 23:59 UTC on Sat 12 Dec 2026.';
+    expect(STALE.some((stale) => stale.test(history))).toBe(false);
+    expect(/\b5 Dec\b/.test('due 25 Dec')).toBe(false);
+  });
+});
+
+describe('the two decisions the live demo needed (defaults applied on 6 Dec 2026)', () => {
+  it('docs/DEMO.md and the server README state the country source and the demo key settings', () => {
+    for (const path of ['docs/DEMO.md', 'apps/x402-server/README.md']) {
+      const text = squash(read(path));
+      for (const setting of ['GEO_SOURCE', 'DEMO_SIGNING_KEY_FILE', 'DEMO_PAUSE_FILE', 'DEMO_DAILY_CAP']) {
+        expect(text, `${path}: ${setting}`).toContain(setting);
+      }
+      expect(text, path).toMatch(/84532/);
+      expect(text, path).toMatch(/no bypass/i);
+      expect(text, path).toMatch(/unknown locations?[^.]*451/i);
+    }
+  });
+
+  it('no document still calls them parked or undecided', () => {
+    for (const path of markdown()) {
+      const text = read(path);
+      expect(text, path).not.toMatch(/Demo key delivery \(parked\)/);
+      expect(text, path).not.toMatch(/Geo-block for the recording host \(parked\)/);
+      expect(text, path).not.toMatch(/Decide the two parked questions/);
+      expect(text, path).not.toMatch(/the two parked decisions the live flow needs/);
+    }
+  });
+
+  it("the seller agent's live mode is still parked, and the drafts say so", () => {
+    expect(read('apps/seller-agent/README.md')).toMatch(/Live mode is parked/);
+    expect(squash(read('docs/DEMO.md'))).toMatch(/seller agent[^.]*`--live`[^.]*parked/);
+    expect(squash(read('docs/submission/video-script.md'))).toMatch(/Scenes 8 to 10[^.]*parked/);
   });
 });
 
