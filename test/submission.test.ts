@@ -303,10 +303,31 @@ describe('the two decisions the live demo needed (defaults applied on 6 Dec 2026
     }
   });
 
-  it("the seller agent's live mode is still parked, and the drafts say so", () => {
-    expect(read('apps/seller-agent/README.md')).toMatch(/Live mode is parked/);
-    expect(squash(read('docs/DEMO.md'))).toMatch(/seller agent[^.]*`--live`[^.]*parked/);
-    expect(squash(read('docs/submission/video-script.md'))).toMatch(/Scenes 8 to 10[^.]*parked/);
+  // Decided on 6 Dec 2026: the seller agent's live mode sends on Base Sepolia only, is off by default, and takes the
+  // seller key from a file outside the repository.
+  it("the seller agent's live mode is described as decided: Base Sepolia only and off by default", () => {
+    for (const path of ['apps/seller-agent/README.md', 'docs/DEMO.md', 'docs/DEPLOY.md']) {
+      const text = squash(read(path));
+      expect(text, path).toContain('`--live`');
+      expect(text, path).toMatch(/Base Sepolia \(84532\) only/);
+      expect(text, path).toMatch(/off by default/i);
+      expect(text, path).toContain('SELLER_KEY_FILE');
+    }
+    expect(squash(read('docs/submission/video-script.md'))).toMatch(/Scenes 8 to 10[^.]*`--live`/);
+  });
+
+  it("no document still calls the seller agent's live mode parked", () => {
+    const parked = [
+      /live mode,? (?:which is )?(?:is |still )?parked/i,
+      /`--live` is (?:still )?parked/i,
+      /the parked `--live`/i,
+      /`--live` is refused \(exit code 2\)/i,
+      /How the seller key is delivered/i,
+    ];
+    for (const path of markdown()) {
+      const text = squash(read(path));
+      for (const phrase of parked) expect(text, `${path} matches ${phrase}`).not.toMatch(phrase);
+    }
   });
 });
 

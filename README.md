@@ -56,7 +56,7 @@ See:
   - The call status API, the `escrow-3009` paid flow, and the buyer page.
   - The no-US notice check on the page and on every API answer.
   - By default it holds no key. For the demo it can hold one throwaway signing key, loaded from a file or an environment variable: Base Sepolia only, behind a pause switch and caps.
-- **`apps/seller-agent`:** the seller agent stub. It seals, reveals and settles calls (demo outputs: a coin flip on the first mock feed) and keeps openings in a local `0600` store. Dry run by default, live mode parked; it never trades.
+- **`apps/seller-agent`:** the seller agent stub. It seals, reveals and settles calls (demo outputs: a coin flip on the first mock feed) and keeps openings in a local `0600` store. Dry run by default. With `--live` it sends on Base Sepolia (84532) only, signed by a throwaway seller key kept outside the repo; it never trades.
 - **`apps/web`:** the buyer page: notices, attestation, quote, wallet signature, receipt and status. Plain TypeScript with no runtime dependencies, served behind the server's geo gate.
 
 Each package has a README.

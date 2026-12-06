@@ -1,23 +1,30 @@
 // The seller agent's steps on a throwaway local anvil chain, against the escrow deployed by Deploy.s.sol. The
-// "live" writes use anvil's unlocked dev account for the seller (anvil signs; no key exists); the CLI's --live stays
-// parked. Prices are synthetic values pushed to the mock feed.
-import { mkdtempSync, statSync } from 'node:fs';
+// "live" writes use anvil's unlocked dev account for the seller (anvil signs; no key exists). The CLI's --live runs on
+// Base Sepolia (84532) only: against this local chain it is blocked before anything is sent, which the last tests
+// check. Prices are synthetic values pushed to the mock feed.
+import { existsSync, mkdtempSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULT_TERMS, type Hex, UP, randomSalt } from '@riw/core';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { describe, expect, it } from 'vitest';
 import {
   adapterFor,
+  ctx,
   feedA,
   isolate,
   openCall,
+  owner,
   publicClient,
   push,
+  pusher,
+  quoteSigner,
   relayer,
   seller,
   warp,
 } from '../../../../packages/adapter-base/test/anvil/harness.ts';
 import { type AgentDeps, revealCall, sealCall, settleCall } from '../../src/agent.ts';
+import { runCli } from '../../src/cli.ts';
 import { createFileOpeningStore } from '../../src/store.ts';
 import { fixedStrategy } from '../../src/strategy.ts';
 
@@ -100,6 +107,69 @@ describe('seller agent on anvil', () => {
     const { callId } = await openCall();
     const deps = { ...agent(true), writes: adapterFor(relayer) };
     await expect(sealCall(deps, callId, fixedStrategy({ feed: feedA, direction: UP }))).rejects.toThrow(/NotSeller/);
+    expect(await adapterFor(relayer).getEscrow(callId)).toMatchObject({ status: 'Paid' });
+  });
+});
+
+describe('the seller agent CLI on anvil, with its default chain access', () => {
+  const deploymentFor = (chainId: number, sellerAddress: Hex) =>
+    JSON.stringify({
+      chainId,
+      escrow: ctx.escrow,
+      usdc: ctx.usdc,
+      seller: sellerAddress,
+      quoteSigner,
+      pusher,
+      owner,
+      feeds: [{ address: feedA, label: 'MOCK FEED A' }],
+      deployBlock: '0',
+    });
+
+  async function cli(argv: string[], deployment: string, env: Record<string, string> = {}) {
+    const dir = mkdtempSync(join(tmpdir(), 'riw-cli-anvil-'));
+    const file = join(dir, 'deployment.json');
+    writeFileSync(file, deployment);
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = await runCli(
+      argv,
+      { DEPLOYMENT_FILE: file, RPC_URL: ctx.rpcUrl, SELLER_STATE_DIR: join(dir, 'state'), ...env },
+      { out: (l) => out.push(l), err: (l) => err.push(l) },
+    );
+    return { code, out, err, state: join(dir, 'state') };
+  }
+
+  const BLOCKED_31337 =
+    'Blocked by your rule: live mode runs on Base Sepolia (84532) only, not on chain 31337. Nothing was sent.';
+
+  it('a dry run reads the chain and sends nothing', async () => {
+    const { callId } = await openCall();
+    const run = await cli(['seal', callId], deploymentFor(31337, seller));
+    expect(run.code).toBe(0);
+    expect(JSON.parse(run.out.join('\n'))).toMatchObject({ kind: 'sealed', dryRun: true, tx: null });
+    expect(await adapterFor(relayer).getEscrow(callId)).toMatchObject({ status: 'Paid' });
+  });
+
+  it('--live is blocked on the local chain, before the seller key is asked for', async () => {
+    const { callId } = await openCall();
+    const run = await cli(['seal', callId, '--live'], deploymentFor(31337, seller));
+    expect(run.code).toBe(2);
+    expect(run.err).toContain(BLOCKED_31337);
+    expect(existsSync(run.state)).toBe(false);
+    expect(await adapterFor(relayer).getEscrow(callId)).toMatchObject({ status: 'Paid' });
+  });
+
+  it('--live is blocked when the deployment file says Base Sepolia but the RPC answers for another chain', async () => {
+    const { callId } = await openCall();
+    // A key made for this test only, thrown away with it. The file names its address as the seller, so every check
+    // before the RPC's passes; the RPC (anvil, 31337) then blocks it.
+    const key = generatePrivateKey();
+    const run = await cli(['seal', callId, '--live'], deploymentFor(84532, privateKeyToAccount(key).address), {
+      SELLER_KEY: key,
+    });
+    expect(run.code).toBe(2);
+    expect(run.err).toContain(BLOCKED_31337);
+    expect(existsSync(run.state)).toBe(false);
     expect(await adapterFor(relayer).getEscrow(callId)).toMatchObject({ status: 'Paid' });
   });
 });

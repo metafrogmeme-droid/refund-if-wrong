@@ -93,9 +93,11 @@ cast call 0x036CbD53842c5426634e7929541eC2318f3dCF7e "RECEIVE_WITH_AUTHORIZATION
 Use **four separate accounts**: deployer (also the owner), seller, quote signer and feed pusher. (Decided 25 Nov 2026; Patrick runs the deploy himself.)
 
 - **Only the deployer signs in this runbook.** The others appear only as addresses.
-- **Keep the deployer, seller and pusher keys in Foundry's encrypted keystore** (`~/.foundry/keystores`), outside the repo.
-- **Never put a key in a file in the repo, a chat or a screenshot,** and never put one of those three keys in an environment variable.
-- **The quote signer is the x402 server's demo signing key** (decided on 6 Dec 2026). It is the one key outside the keystore, because the server has to sign with it unattended. It is also the x402 relayer.
+- **Keep the deployer and pusher keys in Foundry's encrypted keystore** (`~/.foundry/keystores`), outside the repo.
+- **Never put a key in a file in the repo, a chat or a screenshot,** and never put one of those two keys in an environment variable.
+- **Two keys live in key files outside the keystore,** because a program signs with each of them unattended (both decided on 6 Dec 2026):
+  - the quote signer, which is the x402 server's demo signing key and also its relayer;
+  - the seller key, for the seller agent's live mode.
 
 Create a new encrypted keystore. You are asked for a password, and the key is never printed:
 
@@ -103,7 +105,7 @@ Create a new encrypted keystore. You are asked for a password, and the key is ne
 cast wallet new deployer
 ```
 
-Repeat for `seller` and `pusher`. To use an existing test key instead, `cast wallet import <name> --interactive` asks for it at a hidden prompt.
+Repeat for `pusher`. To use an existing test key instead, `cast wallet import <name> --interactive` asks for it at a hidden prompt.
 
 Read the addresses (prompts for each keystore password):
 
@@ -132,11 +134,33 @@ DEMO_SIGNING_KEY_FILE="$HOME/riw-keys/x402-demo.key" pnpm --silent --filter @riw
 - **Never commit the file,** and keep it out of synced folders, chats and screenshots. The server refuses a key file inside the repo, and one that other users can read.
 - **When the demo is over, delete the file.** The escrow keeps its `QUOTE_SIGNER` for good, so if the key may have leaked, pause new deposits (`pause()`, see "If something is wrong").
 
+### The seller key (the seller agent's live mode)
+
+The seller agent seals, reveals and settles calls with the seller key, but only in live mode (`--live`, `apps/seller-agent/README.md`). Live mode is off by default and runs on Base Sepolia (84532) only. The key should hold a little test ETH and nothing else: no mainnet funds.
+
+Create it in a file outside the repo that only you can read. The key is not printed:
+
+```bash
+mkdir -p -m 700 "$HOME/riw-keys" && (umask 077 && openssl rand -hex 32 > "$HOME/riw-keys/seller.key")
+```
+
+Print its address. The key stays in the file:
+
+```bash
+SELLER_KEY_FILE="$HOME/riw-keys/seller.key" pnpm --silent --filter @riw/seller-agent agent address
+```
+
+- **That address is `SELLER`** in step 3.
+- **It needs a little test ETH** (step 2): it pays the gas of the seal, the reveal and the settlement.
+- **Never commit the file,** and keep it out of synced folders, chats and screenshots. The agent refuses a key file inside the repo, and one that other users can read.
+- **It cannot move escrowed funds** (threat model T14). If it leaks, it can seal calls in the agent's place, and those calls are refunded because the agent cannot reveal them; it can also withdraw the test USDC credited to the seller.
+- **When the demo is over, delete the file.**
+
 ## 2. Fund the deployer
 
 Send Base Sepolia test ETH to the deployer address from a free Base Sepolia faucet; Base's documentation lists them. It only pays for gas, and a small amount of test ETH covers the deployment.
 
-Send a little to the demo signing key's address too. It can wait until the server is to relay deposits.
+Send a little to the demo signing key's address and to the seller key's address too. They can wait until the server is to relay deposits and the agent is to seal.
 
 ## 3. Set the addresses
 
@@ -148,6 +172,7 @@ export SELLER=0x... QUOTE_SIGNER=0x... PUSHER=0x... OWNER=0x...
 
 - `OWNER` can be the deployer address.
 - `QUOTE_SIGNER` is the demo signing key's address (step 1). The server refuses to start with a key that is not the escrow's `QUOTE_SIGNER`.
+- `SELLER` is the seller key's address (step 1). In live mode the seller agent refuses a key that is not the deployment's `seller`.
 - **Optional overrides:**
   - `FEED_LABELS="STOCK-A / USD,STOCK-B / USD"`: neutral labels only (open question 13), 1 to 32 bytes each, 1 to 8 labels;
   - `FEED_MIN_ANSWER` and `FEED_MAX_ANSWER`, with 8 decimals.
@@ -215,14 +240,16 @@ The first command should list the feed addresses. The second should print `MOCK 
 
 Then start the x402 server with the demo signing key (`apps/x402-server/README.md`, "Running it"). Its first lines name the country source, the key's address, its limits and its pause switch.
 
+The seller agent sends the seal, the reveal and the settlement on Base Sepolia only with `--live` and the seller key (`apps/seller-agent/README.md`, "Live mode").
+
 ## 8. Back up the seller's opening store
 
-The seller agent (`apps/seller-agent`) keeps each call's opening (feed, direction and salt) in `.seller/openings/`, one `0600` file per call.
+The seller agent (`apps/seller-agent`) keeps each call's opening (feed, direction and salt) in `.seller/openings/` at the repository root, one `0600` file per call. Those are the live mode's openings; a dry run keeps its own in `.seller/dry-run/`.
 
 - **Why it matters:** the salt exists nowhere else. If the store is lost, those calls cannot be revealed, and their buyers are refunded after `revealBy`.
 - **Decided on 25 Nov 2026:** a local backup by Patrick is enough for the demo.
 
-**How to back it up.** After each seal, or at least before stopping the agent, copy the store to a second local location that only you control, keeping its permissions:
+**How to back it up.** After each seal, or at least before stopping the agent, copy the store to a second local location that only you control, keeping its permissions. From the repository root:
 
 ```bash
 mkdir -p -m 700 ~/riw-backups && cp -a .seller/openings ~/riw-backups/openings-$(date -u +%Y%m%dT%H%M%SZ)

@@ -45,7 +45,7 @@ From `CLAUDE_BRIEF.md` section 10, with today's status:
 
 - [ ] **Deploy** on Base Sepolia with `docs/DEPLOY.md`: step 0 (the read-only USDC check), the dry run, then the deploy. Not done: nothing is deployed.
 - [ ] **Set up the demo signing key and the country source** as in `docs/DEMO.md` (defaults applied on 6 Dec 2026): a throwaway Base Sepolia key in a file outside the repo, and `GEO_SOURCE` stated on the recording host.
-- [ ] **Decide the seller agent's live mode,** which is still parked. Scenes 8 to 10 of the video need it; until then, `video-script.md` has a mixed cut.
+- [ ] **Set up the seller key** for the seller agent's live mode (decided on 6 Dec 2026: Base Sepolia only, off by default), as in `docs/DEPLOY.md` step 1. Scenes 8 to 10 of the video need it; without it, `video-script.md` has a mixed cut.
 - [ ] **Record** the video from `video-script.md`.
 - [ ] **Post** on X from `x-post.md`: Version A, the standard post with the Loom link, tagging @buildonbase (decided on 26 Nov 2026).
 - [ ] **Submit** the form from `form.md`, with the X post's link and the track, so that it is received by 23:59 UTC on Sat 12 Dec 2026 (00:59 CET on Sun 13 Dec).

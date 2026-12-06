@@ -110,6 +110,7 @@ Nothing is deployed yet. Add the deploy date here once Patrick has deployed.
 - **Prices come from a clearly labelled mock feed** with synthetic prices set by its operator, not market data. Every screen of the page says MOCK FEED, and each feed's on-chain description starts with "MOCK FEED (synthetic, not market data)". No tokenized-stock price feed that could be read on Base Sepolia without an API key was found.
 - **The calls are demo outputs:** a coin flip on the first mock feed. They are not investment advice or a recommendation to trade, and the agent never trades.
 - **The demo's signing key:** for the demo, the server holds one throwaway Base Sepolia key that signs quotes and relays the buyers' deposits. It is never in the repository, it refuses every chain but 84532, and it sits behind a pause switch and caps of 1.00 test USDC per quote and 25.00 test USDC per UTC day.
+- **The seller agent's key:** in live mode, which is off by default, the agent seals, reveals and settles with one throwaway Base Sepolia key, the escrow's seller. It is never in the repository, it holds test ETH for gas only, and live mode is blocked on every chain but 84532. The key cannot move escrowed funds.
 - **Unaudited.**
 - **No affiliation:** the project is not affiliated with or endorsed by Base, Coinbase, any Quest Partner, any tokenized-stock issuer or any public company. It gives no rights in any company.
 - **If nothing is deployed by submission day,** say so here, and say that the video shows the local test chain.

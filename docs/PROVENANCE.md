@@ -77,3 +77,7 @@ built during the Quest Period" answer.
   the no-US notice check (`noticeCheck.ts`), the stated country source and their tests were written from scratch in
   this repository. There is no new dependency: the key is handled with viem, which the server already used. No code
   was copied from any other repository, and nothing under a GPL, AGPL or LGPL licence was added.
+- The seller agent's live mode (6 Dec 2026): the seller key loader (`apps/seller-agent/src/sellerKey.ts`), the live
+  checks in `apps/seller-agent/src/cli.ts` and their tests were written from scratch in this repository, following
+  the server's demo key loader. There is no new dependency: the key is handled with viem, which the agent already
+  used. No code was copied from any other repository, and nothing under a GPL, AGPL or LGPL licence was added.

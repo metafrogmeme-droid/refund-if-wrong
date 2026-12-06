@@ -15,7 +15,7 @@ The run sheet for the demo video: what has to be in place before recording, and 
 
 Each step needs a decision or an action by Patrick:
 
-1. **Deploy on Base Sepolia** with `docs/DEPLOY.md`: step 0 (the read-only USDC check), the dry run, the deploy (with Sourcify verification), then record `deployments/base-sepolia.json`. The deploy's `QUOTE_SIGNER` is the demo signing key's address (step 2).
+1. **Deploy on Base Sepolia** with `docs/DEPLOY.md`: step 0 (the read-only USDC check), the dry run, the deploy (with Sourcify verification), then record `deployments/base-sepolia.json`. The deploy's `QUOTE_SIGNER` is the demo signing key's address (step 2), and its `SELLER` is the seller key's address (below).
 2. **The demo signing key (decided on 6 Dec 2026).** The x402 server signs quotes and relays deposits with one throwaway key, on Base Sepolia (chain id 84532) only:
    - **Where it lives:** in a file outside the repository that only its owner can read, named by `DEMO_SIGNING_KEY_FILE` (or in the variable `DEMO_SIGNING_KEY`). It is never committed, printed or logged. `docs/DEPLOY.md` step 1 has the commands.
    - **What it holds:** test ETH for gas, and nothing else. It is its own account, one of the four in `docs/DEPLOY.md`: not the seller, the owner or the price pusher. The deploy script refuses a quote signer that is also the seller or the pusher.
@@ -24,7 +24,11 @@ Each step needs a decision or an action by Patrick:
    - **Every other chain is refused:** with the key configured, the server does not start on a deployment or an RPC that is not chain 84532, a local test chain included.
    - **Without the key** the server holds none and answers `503` to quotes, as before.
 
-   The seller agent's `--live` is still parked: how the seller key is held was not part of this decision. Scenes 8 to 10 of the script (the seal, the reveal and the settlement) need it. Until then, the script's mixed cut shows those three steps on a local test chain, and says so.
+   **The seller agent's live mode (decided on 6 Dec 2026)** sends the seal, the reveal and the settlement of scenes 8 to 10 on Base Sepolia, with `--live`:
+   - **Off by default:** without `--live` the agent is a dry run. It sends nothing and does not read the seller key.
+   - **Base Sepolia (84532) only:** the agent checks the deployment file's chain and the RPC's own chain id. On any other chain, a local test chain included, it answers "Blocked by your rule" and sends nothing.
+   - **The seller key** is the deploy's `SELLER`: a throwaway key with test ETH for gas only, in a file outside the repository that only its owner can read, named by `SELLER_KEY_FILE`. It is never committed, printed or logged, and it cannot move escrowed funds (threat model T14). `docs/DEPLOY.md` step 1 has the commands.
+   - **Without the seller key,** the script's mixed cut shows those three steps on a local test chain, and says so.
 3. **The recording host's country source (decided on 6 Dec 2026).** The host that serves the page states where the geo gate gets a visitor's country from, in `GEO_SOURCE`. Nothing is inferred from other settings, and nothing is the default:
    - `GEO_SOURCE=ip-database` with `GEO_DB_PATH`: the DB-IP Lite country file, looked up by the visitor's address. This is the source for the recording, unless the host sits behind an edge.
    - `GEO_SOURCE=edge-header` with `GEO_EDGE_HEADER`: only behind Cloudflare or Vercel, which set the country header.
@@ -40,7 +44,7 @@ The scenes are in [`docs/submission/video-script.md`](submission/video-script.md
 - the gate (`451`) and the page with its notices;
 - connect and attest, the quote (`402`), sign and pay, and the on-chain receipt;
 - the seal, the reveal and the settlement;
-- a mixed cut for use while the seller agent's live mode is parked, and a local cut for use while nothing is deployed.
+- a mixed cut for use if the seller key is not set up, and a local cut for use while nothing is deployed.
 
 ## Local rehearsal (no stored keys, no network)
 

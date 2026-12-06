@@ -9,7 +9,7 @@
   - what is on screen;
   - the narration, on the line marked **Say:**.
 - **What has to be in place first** is in `docs/DEMO.md`: the deploy, the demo signing key, the stated country source, the opening-store backup and the timing.
-- **Scenes 8 to 10 still need a decision:** the seller agent's `--live` is parked, so on Base Sepolia the seal, the reveal and the settlement cannot be sent yet. Until that is decided, use the mixed cut at the end.
+- **Scenes 8 to 10 run the seller agent with `--live`** (decided on 6 Dec 2026): it sends the seal, the reveal and the settlement on Base Sepolia (84532) only, signed by the seller key (`docs/DEMO.md`). Live mode is off by default. If the seller key is not set up, use the mixed cut at the end.
 - **If nothing is deployed by recording day**, use the local cut at the end. Neither cut records anything that is not real.
 
 ## Rules for the recording
@@ -28,6 +28,7 @@ From `CLAUDE_BRIEF.md` section 8 and the Official Rules section 6:
 - **Keep off screen:**
   - private keys, seed phrases and keystore passwords;
   - the demo signing key and its file (the server's startup lines show its address only);
+  - the seller key and its file (the agent shows its address only);
   - the contents of `.seller/`;
   - email addresses and personal details;
   - any wallet that holds real funds.
@@ -83,19 +84,19 @@ On screen: the wallet's signature prompt, then the receipt. Optionally, the tran
 
 ### 8. The seal (1:50 to 2:05)
 
-On screen: `seller-agent seal <callId>` in a terminal, then "Check a call" on the page, which shows the commitment and the deadlines.
+On screen: `seller-agent seal <callId> --live` in a terminal, then "Check a call" on the page, which shows the commitment and the deadlines.
 
 **Say:** Within the seal window, the agent publishes only a commitment. Anyone can check it and every deadline, but not the call itself.
 
 ### 9. The reveal (2:05 to 2:20)
 
-On screen: "30 minutes later", then `seller-agent reveal <callId>`. The status now shows the direction and the feed, with its MOCK FEED label.
+On screen: "30 minutes later", then `seller-agent reveal <callId> --live`. The status now shows the direction and the feed, with its MOCK FEED label.
 
 **Say:** After the target time, the agent reveals the call: the direction and the feed. An agent that does not reveal in time does not get paid; the buyer is refunded.
 
 ### 10. The settlement (2:20 to 2:40)
 
-On screen: `seller-agent settle <callId>`, then the result in plain words: "Paid to the seller: the call was a HIT", or "Refunded to the buyer" with its reason.
+On screen: `seller-agent settle <callId> --live`, then the result in plain words: "Paid to the seller: the call was a HIT", or "Refunded to the buyer" with its reason.
 
 **Say:** Anyone can settle with price-round proofs from the allowed feed. The contract scores the call. A HIT pays the agent. A MISS, a flat move or no usable price refunds the buyer. Credited funds are withdrawn by their owner.
 
@@ -107,9 +108,9 @@ On screen: what is built, the repository link (if Patrick agrees to show it), th
 
 **Say:** Built for this Quest: the escrow contract, the x402 server with its location gate, the seller agent and this page, on Base Sepolia with test USDC. It is unaudited, and the mock feed's operator sets its prices.
 
-## Mixed cut (deployed, the seller agent's live mode still parked)
+## Mixed cut (deployed, without the seller key)
 
-With the deploy done and the demo signing key in place, scenes 1 to 7 run on Base Sepolia. Scenes 8 to 10 do not: the seller agent sends nothing while `--live` is parked. The mixed cut shows them where they do run, and says so.
+With the deploy done and the demo signing key in place, scenes 1 to 7 run on Base Sepolia. If the seller key is not set up (`docs/DEPLOY.md` step 1), scenes 8 to 10 do not: without it the seller agent sends nothing. The mixed cut shows them where they do run, and says so.
 
 1. **Scenes 1 to 7 as above,** on Base Sepolia.
 2. **A terminal card,** "Local test chain (anvil), not Base Sepolia", then `pnpm test:anvil`. Its passing lines are the seal, the reveal and the settlement by the seller agent, against the same contract code. The narration of scenes 8 to 10 stays, with "on a local test chain" said first.
