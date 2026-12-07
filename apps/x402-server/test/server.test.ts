@@ -12,6 +12,7 @@ import { demoWallets, loadDemoSigning } from '../src/demoKey.ts';
 import { RefusedError } from '../src/limits.ts';
 import { checkApiNotice, checkPageNotice } from '../src/noticeCheck.ts';
 import { type RunningServer, startServer } from '../src/server.ts';
+import { RPC, TSLA, fakeSources } from './fixtures/reference.ts';
 import { type FakeRpc, fakeRpc } from './fixtures/rpc.ts';
 
 const A = (n: number) => `0x${n.toString(16).padStart(40, '0')}` as const;
@@ -157,5 +158,34 @@ describe('startServer with the demo signing key', () => {
     await expect(demoWallets(key, local, quiet)).rejects.toThrow(
       'Blocked by your rule: the demo signing key runs on Base Sepolia (84532) only, not on chain 31337',
     );
+  });
+});
+
+// R2 (7 Dec 2026): the reference data route on the real server. Its two sources are the recorded ones, served through
+// an injected fetch: nothing here reaches the network.
+describe('startServer with reference data (R2, Base mainnet, read-only)', () => {
+  const DE = { 'cf-ipcountry': 'DE' };
+
+  it('serves GET /reference behind the gate, and asks the sources only when it is asked', async () => {
+    const src = fakeSources();
+    const reference = { tokens: [{ feed: A(7), token: TSLA.token.toLowerCase() as `0x${string}` }], rpcUrl: RPC };
+    const server = await startServer(config(EDGE, { reference }), undefined, { fetch: src.fetch });
+    running.push(server);
+    expect(src.sent).toEqual([]);
+
+    const res = await fetch(`${server.url}/reference`, { headers: DE });
+    expect(res.status).toBe(200);
+    expect(checkApiNotice(res.headers).verdict).toBe('allowed');
+    expect(await res.json()).toMatchObject({
+      label: 'Reference data (Base mainnet, read-only)',
+      state: 'fresh',
+      entries: [{ feed: A(7), token: { symbol: 'TSLAc' }, nav: { value: '371.335', from: 'eth_call' } }],
+    });
+    expect((await fetch(`${server.url}/reference`, { headers: { 'cf-ipcountry': 'US' } })).status).toBe(451);
+  });
+
+  it('has no /reference route without reference settings', async () => {
+    const server = await start(EDGE);
+    expect((await fetch(`${server.url}/reference`, { headers: DE })).status).toBe(404);
   });
 });

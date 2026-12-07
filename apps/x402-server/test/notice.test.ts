@@ -222,8 +222,39 @@ const post = (headers: Record<string, string>, body?: string): RequestInit => ({
   ...(body === undefined ? {} : { body }),
 });
 
+/** R2: the reference data route, with a snapshot that has nothing to show yet. */
+const REFERENCE: NonNullable<AppDeps['reference']> = {
+  snapshot: () =>
+    Promise.resolve({
+      label: 'Reference data (Base mainnet, read-only)',
+      chainId: 8453,
+      state: 'unavailable',
+      fetchedAt: null,
+      entries: [],
+    }),
+};
+
 const CASES: Case[] = [
   { name: 'the notice itself', status: 200, path: '/notice' },
+  {
+    name: 'the reference data (Base mainnet, read-only)',
+    status: 200,
+    path: '/reference',
+    deps: { reference: REFERENCE },
+  },
+  {
+    name: 'a US visitor on the reference data',
+    status: 451,
+    path: '/reference',
+    from: US,
+    deps: { reference: REFERENCE },
+  },
+  {
+    name: 'reference data that cannot be read',
+    status: 502,
+    path: '/reference',
+    deps: { reference: { snapshot: () => Promise.reject(down) } },
+  },
   {
     name: 'a call status',
     status: 200,

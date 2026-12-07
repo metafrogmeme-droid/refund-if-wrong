@@ -1,0 +1,48 @@
+{
+  "tokens": [
+    {
+      "contract_address": "0xb2000000000000000000001b6e407239EB31EDCf",
+      "symbol": "CAVAc",
+      "name": "CAVA Group, Inc.",
+      "decimals": 8,
+      "icon_url": "https://metadata.coinbase.com/equity_icons/df682d9b11927d20f3da75fe66373422d9144cf66d5dce5c1c1ec555a24662c4.png",
+      "total_supply": 433,
+      "isin": "US1489291021",
+      "multiplier": 1,
+      "description": "About CAVA Group, Inc. (Coinbase Tokenized Stock) (CAVAc)\n\nCAVA Group, Inc. (Coinbase Tokenized Stock) is an onchain certificate that provides economic exposure to shares of CAVA Group, Inc. through a tokenized security issued by Coinbase Onchain SPV Ltd in the Abu Dhabi Global Market (ADGM).\n\nEach token initially represents a 1:1 beneficial interest in shares held in a segregated custody account with a regulated broker-dealer and custodian. The applicable share-to-token ratio may change over time to reflect reinvested distributions, fees, taxes, corporate actions, and other adjustments.\n\nThe token can be held and transferred through supported blockchain networks and used in decentralized finance markets. Dividends and other distributions received on the underlying shares are generally reinvested, after applicable taxes, fees, and expenses, with the resulting economic benefit reflected through an adjustment to the share-to-token ratio.\n\nWhat Is CAVA Group, Inc. (Coinbase Tokenized Stock)?\n\nCAVA Group, Inc. (Coinbase Tokenized Stock) is part of Coinbase’s onchain capital-markets infrastructure, designed to represent traditional financial instruments as regulated digital securities.\n\nThe token is a certificate over shares rather than a direct investment in CAVA Group, Inc. Each token represents a proportional beneficial interest in the pool of underlying shares and related property held on trust by Coinbase Onchain SPV Ltd. The underlying shares are held in segregated custody, while Onchain Marketplace Ltd operates the tokenization infrastructure and maintains the definitive legal ownership register in its capacity as a Central Securities Depositary.\n\nAuthorized Participants create tokens by delivering the corresponding underlying shares or subscription value. Eligible holders who satisfy applicable vesting, identity-verification, sanctions, and compliance requirements may redeem tokens for the underlying shares or through another supported settlement method.",
+      "first_mint_date": "2026-11-30T12:59:30Z",
+      "adgm_isin": "AE000A4AXSQ6"
+    },
+    {
+      "contract_address": "0xb2000000000000000000001e800a7f5189430cD0",
+      "symbol": "TSLAc",
+      "name": "Tesla Inc.",
+      "decimals": 8,
+      "icon_url": "https://metadata.coinbase.com/equity_icons/a3b67028295d0e9fa3182c867b8a9afed5ebcbd8c012de3a46e160ae5e490980.png",
+      "total_supply": 6291.29066844,
+      "isin": "US88160R1014",
+      "multiplier": 1,
+      "nav_price": 371.335,
+      "nav_price_updated_at": "2026-12-07T13:58:35Z",
+      "description": "About Tesla Inc. (Coinbase Tokenized Stock) (TSLAc)\n\nTesla Inc. (Coinbase Tokenized Stock) is an onchain certificate that provides economic exposure to shares of Tesla Inc. through a tokenized security issued by Coinbase Onchain SPV Ltd in the Abu Dhabi Global Market (ADGM).\n\nEach token initially represents a 1:1 beneficial interest in shares held in a segregated custody account with a regulated broker-dealer and custodian. The applicable share-to-token ratio may change over time to reflect reinvested distributions, fees, taxes, corporate actions, and other adjustments.\n\nThe token can be held and transferred through supported blockchain networks and used in decentralized finance markets. Dividends and other distributions received on the underlying shares are generally reinvested, after applicable taxes, fees, and expenses, with the resulting economic benefit reflected through an adjustment to the share-to-token ratio.\n\nWhat Is Tesla Inc. (Coinbase Tokenized Stock)?\n\nTesla Inc. (Coinbase Tokenized Stock) is part of Coinbase’s onchain capital-markets infrastructure, designed to represent traditional financial instruments as regulated digital securities.\n\nThe token is a certificate over shares rather than a direct investment in Tesla Inc. Each token represents a proportional beneficial interest in the pool of underlying shares and related property held on trust by Coinbase Onchain SPV Ltd. The underlying shares are held in segregated custody, while Onchain Marketplace Ltd operates the tokenization infrastructure and maintains the definitive legal ownership register in its capacity as a Central Securities Depositary.\n\nAuthorized Participants create tokens by delivering the corresponding underlying shares or subscription value. Eligible holders who satisfy applicable vesting, identity-verification, sanctions, and compliance requirements may redeem tokens for the underlying shares or through another supported settlement method.",
+      "first_mint_date": "2026-09-03T18:16:27Z",
+      "adgm_isin": "AE000A4AWG09"
+    },
+    {
+      "contract_address": "0xb2000000000000000000002D0BA3164cc74f58B7",
+      "symbol": "GOOGLc",
+      "name": "Alphabet Inc.",
+      "decimals": 8,
+      "icon_url": "https://metadata.coinbase.com/equity_icons/0e80e31df40f7c42b49a3c7f6d23c6351625d73f235aeb69006ddee9221702b0.png",
+      "total_supply": 37267.29507403,
+      "isin": "US02079K3059",
+      "multiplier": 1.0003771186767842,
+      "nav_price": 289.50413625,
+      "nav_price_updated_at": "2026-12-07T11:45:00Z",
+      "description": "About Alphabet Inc. (Coinbase Tokenized Stock) (GOOGLc)\n\nAlphabet Inc. (Coinbase Tokenized Stock) is an onchain certificate that provides economic exposure to shares of Alphabet Inc. through a tokenized security issued by Coinbase Onchain SPV Ltd in the Abu Dhabi Global Market (ADGM).\n\nEach token initially represents a 1:1 beneficial interest in shares held in a segregated custody account with a regulated broker-dealer and custodian. The applicable share-to-token ratio may change over time to reflect reinvested distributions, fees, taxes, corporate actions, and other adjustments.\n\nThe token can be held and transferred through supported blockchain networks and used in decentralized finance markets. Dividends and other distributions received on the underlying shares are generally reinvested, after applicable taxes, fees, and expenses, with the resulting economic benefit reflected through an adjustment to the share-to-token ratio.\n\nWhat Is Alphabet Inc. (Coinbase Tokenized Stock)?\n\nAlphabet Inc. (Coinbase Tokenized Stock) is part of Coinbase’s onchain capital-markets infrastructure, designed to represent traditional financial instruments as regulated digital securities.\n\nThe token is a certificate over shares rather than a direct investment in Alphabet Inc. Each token represents a proportional beneficial interest in the pool of underlying shares and related property held on trust by Coinbase Onchain SPV Ltd. The underlying shares are held in segregated custody, while Onchain Marketplace Ltd operates the tokenization infrastructure and maintains the definitive legal ownership register in its capacity as a Central Securities Depositary.\n\nAuthorized Participants create tokens by delivering the corresponding underlying shares or subscription value. Eligible holders who satisfy applicable vesting, identity-verification, sanctions, and compliance requirements may redeem tokens for the underlying shares or through another supported settlement method.",
+      "first_mint_date": "2026-08-12T12:55:49Z",
+      "adgm_isin": "AE000A4AV8D4"
+    }
+  ],
+  "next_page_token": "page-3"
+}

@@ -9,6 +9,13 @@ export const NO_US_NOTICE = 'Not available to US persons.';
 /** Threat model T3a: the MVP's prices come from labelled mock feeds. */
 export const MOCK_FEED_NOTICE = 'Prices come from a MOCK FEED with synthetic prices, not market data.';
 
+/** R2: the label of the reference data beside a call (the server's label, word for word; a test checks it). */
+export const REFERENCE_LABEL = 'Reference data (Base mainnet, read-only)';
+
+/** R2: what the reference data is, and is not, under every block of it. */
+export const REFERENCE_NOTE =
+  "For reference only: the call settles on its mock feed, not on this value. A NAV value is the token's total-return value, not a bid, ask or execution price. Not affiliated with or endorsed by Base, Coinbase or the issuer.";
+
 /** The DB-IP Lite country database is CC BY 4.0: pages that use it credit DB-IP. */
 export const DBIP_ATTRIBUTION = 'IP geolocation by DB-IP';
 export const DBIP_URL = 'https://db-ip.com';

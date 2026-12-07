@@ -14,6 +14,8 @@ if (root !== null) {
     },
   });
   root.innerHTML = renderApp(flow.state);
+  // R2: the reference data beside each call (Base mainnet, read-only), again whenever a call's status is read.
+  void flow.loadReference();
 
   root.addEventListener('click', (event) => {
     const target = event.target instanceof Element ? event.target.closest('button[data-action]') : null;
@@ -28,7 +30,7 @@ if (root !== null) {
         void flow.pay();
         break;
       case 'refresh':
-        void flow.refresh();
+        void flow.refresh().then(() => flow.loadReference());
         break;
     }
   });
@@ -45,6 +47,6 @@ if (root !== null) {
     if (!(form instanceof HTMLFormElement) || form.getAttribute('data-action') !== 'lookup') return;
     event.preventDefault();
     const input = form.elements.namedItem('callId');
-    if (input instanceof HTMLInputElement) void flow.lookup(input.value);
+    if (input instanceof HTMLInputElement) void flow.lookup(input.value).then(() => flow.loadReference());
   });
 }

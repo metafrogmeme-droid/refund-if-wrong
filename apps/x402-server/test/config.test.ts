@@ -1,6 +1,6 @@
 import { ChainNotAllowedError } from '@riw/adapter-base';
 import { describe, expect, it } from 'vitest';
-import { describeGeo, loadConfig } from '../src/config.ts';
+import { describeGeo, describeReference, loadConfig } from '../src/config.ts';
 
 const A = (n: number) => `0x${n.toString(16).padStart(40, '0')}`;
 const deployment = (chainId: number) =>
@@ -165,5 +165,74 @@ describe('describeGeo: what the operator is told at startup', () => {
     const edge = describeGeo({ source: 'edge-header', edgeHeader: 'cf-ipcountry', trustedProxies: 0 });
     expect(edge).toMatch(/country source: edge-header \(cf-ipcountry\)/);
     expect(edge).toMatch(/unknown locations get 451/);
+  });
+});
+
+// R2 (approved by Patrick on 7 Dec 2026, 14:47 CET): reference data read from Base mainnet, read-only, beside each
+// call. The settlement feed stays the deployment's mock feed; these settings only say which token to show beside it.
+describe('loadConfig: reference data (R2, Base mainnet, read-only)', () => {
+  const base = { DEPLOYMENT_FILE: 'sepolia.json', ...DB, GEO_DB_PATH: 'x' };
+  const TSLA = '0xb2000000000000000000001e800a7f5189430cD0';
+  const GOOGL = '0xb2000000000000000000002D0BA3164cc74f58B7';
+
+  it('is off unless REFERENCE_TOKENS pairs a mock feed with a token', () => {
+    expect(loadConfig(base, readText)).not.toHaveProperty('reference');
+    expect(loadConfig({ ...base, REFERENCE_TOKENS: '' }, readText)).not.toHaveProperty('reference');
+  });
+
+  it("pairs a mock feed of the deployment with a token on Base mainnet, read through Base's public endpoint", () => {
+    const config = loadConfig({ ...base, REFERENCE_TOKENS: ` ${A(7)}=${TSLA} ` }, readText);
+    expect(config.reference).toEqual({
+      tokens: [{ feed: A(7), token: TSLA.toLowerCase() }],
+      rpcUrl: 'https://mainnet.base.org',
+    });
+  });
+
+  it('reads another https endpoint from REFERENCE_RPC_URL', () => {
+    const env = { ...base, REFERENCE_TOKENS: `${A(7)}=${TSLA}`, REFERENCE_RPC_URL: 'https://base.example/rpc' };
+    expect(loadConfig(env, readText).reference?.rpcUrl).toBe('https://base.example/rpc');
+  });
+
+  it.each([
+    ['an entry without "="', { REFERENCE_TOKENS: A(7) }, /REFERENCE_TOKENS: each entry is <mock feed>=<token>/],
+    ['an empty entry', { REFERENCE_TOKENS: `${A(7)}=${TSLA},` }, /REFERENCE_TOKENS: each entry is <mock feed>=<token>/],
+    [
+      'a malformed token',
+      { REFERENCE_TOKENS: `${A(7)}=0x1234` },
+      /REFERENCE_TOKENS: each entry is <mock feed>=<token>/,
+    ],
+    ['a malformed feed', { REFERENCE_TOKENS: `feed=${TSLA}` }, /REFERENCE_TOKENS: each entry is <mock feed>=<token>/],
+    ['a feed the deployment does not list', { REFERENCE_TOKENS: `${A(8)}=${TSLA}` }, /not one of the deployment's/],
+    ['the same feed twice', { REFERENCE_TOKENS: `${A(7)}=${TSLA},${A(7)}=${GOOGL}` }, /twice/],
+    [
+      'REFERENCE_RPC_URL over plain http',
+      { REFERENCE_TOKENS: `${A(7)}=${TSLA}`, REFERENCE_RPC_URL: 'http://mainnet.base.org' },
+      /REFERENCE_RPC_URL must be an https URL/,
+    ],
+    ['REFERENCE_RPC_URL alone', { REFERENCE_RPC_URL: 'https://mainnet.base.org' }, /REFERENCE_RPC_URL needs/],
+  ])('refuses %s', (_name, env, error) => {
+    expect(() => loadConfig({ ...base, ...env }, readText)).toThrow(error);
+  });
+});
+
+describe('describeReference: what the operator is told at startup', () => {
+  it('says whether reference data is on, and never prints the endpoint', () => {
+    expect(describeReference(undefined)).toBe('reference data: off');
+    const one = describeReference({
+      tokens: [{ feed: A(7) as `0x${string}`, token: A(9) as `0x${string}` }],
+      rpcUrl: 'https://base.example/v2/secret',
+    });
+    expect(one).toBe(
+      'reference data (Base mainnet, read-only): 1 mock feed with a reference token; no signing key, nothing signed or sent',
+    );
+    const two = describeReference({
+      tokens: [
+        { feed: A(7) as `0x${string}`, token: A(9) as `0x${string}` },
+        { feed: A(8) as `0x${string}`, token: A(10) as `0x${string}` },
+      ],
+      rpcUrl: 'https://base.example/v2/secret',
+    });
+    expect(two).toMatch(/: 2 mock feeds with a reference token;/);
+    expect(two).not.toContain('secret');
   });
 });

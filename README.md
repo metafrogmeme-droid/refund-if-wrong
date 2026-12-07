@@ -4,7 +4,7 @@ A stock agent sells sealed tokenized-stock calls per call in test USDC over x402
 
 > Hackathon demo on Base Sepolia with test USDC only. Calls are demo outputs, not investment advice or a recommendation to trade. Not available to US persons. Unaudited.
 
-**Status:** M1 to M7 are merged: the core, the escrow contract, price settlement against a clearly labelled mock feed, the Base Sepolia adapter with its deploy script and runbook, the x402 server, the seller agent stub (dry run by default), and the buyer page with its docs. R1 (6 Dec 2026) makes the entry ready to submit: the x402 server's demo signing key, the stated country source and the no-US notice check. **Nothing is deployed.** A deploy is run by Patrick with `docs/DEPLOY.md`, starting with step 0 (a read-only USDC check) and a dry run.
+**Status:** M1 to M7 are merged: the core, the escrow contract, price settlement against a clearly labelled mock feed, the Base Sepolia adapter with its deploy script and runbook, the x402 server, the seller agent stub (dry run by default), and the buyer page with its docs. R1 (6 Dec 2026) makes the entry ready to submit: the x402 server's demo signing key, the stated country source and the no-US notice check. R2 (7 Dec 2026) shows reference data from Base mainnet beside each call, read-only. **Nothing is deployed.** A deploy is run by Patrick with `docs/DEPLOY.md`, starting with step 0 (a read-only USDC check) and a dry run.
 
 **Deadline:** the Quest's Submission Form has to be received by 23:59 UTC on Sat 12 Dec 2026 (00:59 CET on Sun 13 Dec). Nothing is posted or submitted without Patrick's yes.
 
@@ -32,7 +32,7 @@ Not available to US persons. The Quest does not accept projects that enable trad
 ## Scope
 
 - Chain-agnostic core with a chain adapter interface: one chain in the MVP, more adapters later (testnet first).
-- Devnet, testnet and test tokens only. No mainnet, no real funds.
+- Devnet, testnet and test tokens only. No mainnet, no real funds. The one exception, approved on 7 Dec 2026, is read-only: the reference data beside each call is read from Base mainnet, with no wallet, no signing, no transactions and no funds. Calls still settle on the mock feed.
 - No performance claims. Claw Guard, where referenced, is an unaudited prototype that ran in a paused demo on Arbitrum One. It is not a wallet firewall.
 
 See:
@@ -56,6 +56,7 @@ See:
   - The call status API, the `escrow-3009` paid flow, and the buyer page.
   - The no-US notice check on the page and on every API answer.
   - By default it holds no key. For the demo it can hold one throwaway signing key, loaded from a file or an environment variable: Base Sepolia only, behind a pause switch and caps.
+  - Reference data beside each call (R2): a tokenized stock's details from Coinbase's Tokenized Stocks API and its Chainlink NAV value read on Base mainnet, read-only and cached, with no key.
 - **`apps/seller-agent`:** the seller agent stub. It seals, reveals and settles calls (demo outputs: a coin flip on the first mock feed) and keeps openings in a local `0600` store. Dry run by default. With `--live` it sends on Base Sepolia (84532) only, signed by a throwaway seller key kept outside the repo; it never trades.
 - **`apps/web`:** the buyer page: notices, attestation, quote, wallet signature, receipt and status. Plain TypeScript with no runtime dependencies, served behind the server's geo gate.
 

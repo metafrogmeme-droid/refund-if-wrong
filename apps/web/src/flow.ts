@@ -1,4 +1,13 @@
-import { type Fetch, type Receipt, type StatusJson, fetchStatus, requestQuote, submitPayment } from './api.ts';
+import {
+  type Fetch,
+  type Receipt,
+  type ReferenceJson,
+  type StatusJson,
+  fetchReference,
+  fetchStatus,
+  requestQuote,
+  submitPayment,
+} from './api.ts';
 import { ATTESTATION_TEXT } from './notice.ts';
 import { type Requirements, checkRequirements, paymentHeader, walletTypedData } from './wire.ts';
 
@@ -20,6 +29,8 @@ export interface State {
   status: StatusJson | null;
   error: string | null;
   lookup: { callId: string; status: StatusJson | null; error: string | null } | null;
+  /** R2: reference data from Base mainnet (read-only), shown beside each call; null when the server has none. */
+  reference: ReferenceJson | null;
 }
 
 export function initialState(): State {
@@ -35,6 +46,7 @@ export function initialState(): State {
     status: null,
     error: null,
     lookup: null,
+    reference: null,
   };
 }
 
@@ -208,6 +220,30 @@ export function createFlow(deps: FlowDeps) {
           set({ lookup: { callId: id, status: null, error } });
         }
       });
+    },
+
+    /**
+     * R2: loads the reference data, apart from the buy flow (the page is never busy for it, and its failures are not
+     * the buy flow's errors). If it cannot be read, the last snapshot stays on screen, marked stale.
+     */
+    async loadReference() {
+      const outcome = await fetchReference(deps.fetch);
+      const last = state.reference;
+      switch (outcome.kind) {
+        case 'reference':
+          set({ reference: outcome.reference });
+          return;
+        case 'none':
+          set({ reference: null });
+          return;
+        case 'blocked':
+          set({ step: 'blocked' });
+          return;
+        case 'error':
+          if (last !== null && last.state !== 'unavailable') {
+            set({ reference: { ...last, state: 'stale', entries: last.entries.map((e) => ({ ...e, stale: true })) } });
+          }
+      }
     },
   };
 }

@@ -6,6 +6,7 @@ The single origin in front of the escrow (docs/PLAN.md sections 7 and 8).
 - **M5a:** the geo-block, the attestation gate and the read-only status API.
 - **M5b:** the 402 quote, the relayed deposit and the on-chain receipt check (the `escrow-3009` x402 flow).
 - **R1:** the demo signing key with its pause switch and caps, the stated country source and the no-US notice check.
+- **R2:** reference data beside each call, read from Base mainnet: read-only, no key (`GET /reference`, below).
 
 **By default this server holds no key and no wallet.** `pnpm start` only reads the chain, and quotes answer `503`. The paid flow runs when a quote signer and a relayer wallet are passed to `startServer`. The entry point does that for one thing only: the demo signing key (below), which works on Base Sepolia alone.
 
@@ -101,6 +102,7 @@ Decided on 6 Dec 2026, for the demo. One throwaway key signs quotes as the escro
 |---|---|---|
 | `GET /notice` | geo | the notice, the disclaimer and how to attest |
 | `GET /calls/:callId` | geo | the call's on-chain status (see below); `404` unknown, `400` malformed id, `502` if the chain read fails (no details) |
+| `GET /reference` (with `REFERENCE_TOKENS`) | geo | the reference data snapshot (Base mainnet, read-only, see below); `502` `reference_unavailable` (no details); `404` without `REFERENCE_TOKENS` |
 | `GET /` and `/app/*` (with `WEB_DIR`) | geo | the buyer page and its files; `503` `page_without_notice` if the page shell fails the notice check; `404` if it is not built |
 | `POST /calls/quote` `{ "buyer": "0x..." }` | geo, attestation | `402` with the `escrow-3009` payment requirements; `503` without a key (`quotes_disabled`), while paused (`quotes_paused`) or at a cap (`quote_limit_reached`); `400` bad body; `413` over 4 KB |
 | `POST /calls/quote` with `X-PAYMENT` | geo, attestation (again) | `200` with the receipt and `X-PAYMENT-RESPONSE`; `402` invalid payment (with a reason); `409` already paid; `400` malformed header; `502` chain unavailable or the deposit not confirmed; `503` while paused or above the per-quote cap (nothing was relayed) |
@@ -132,6 +134,35 @@ Decided on 6 Dec 2026, for the demo. One throwaway key signs quotes as the escro
 - once settled: the settlement, the reason and the outcome.
 
 Before reveal it carries nothing that could give the call away (threat model T7). The server never holds the opening.
+
+## Reference data (R2: Base mainnet, read-only)
+
+Approved by Patrick on 7 Dec 2026 at 14:47 CET: read-only Base mainnet data, with no wallet, no signing, no transactions and no funds.
+
+- **What it shows.** Beside each call, the page shows a block labelled "Reference data (Base mainnet, read-only)". For each mock feed named in `REFERENCE_TOKENS` it gives:
+  - the tokenized stock paired with it: symbol, name, token address and multiplier, from Coinbase's Tokenized Stocks API;
+  - the latest value of the token's Chainlink NAV feed, with its update time, read with `eth_call`.
+- **Settlement does not change.** Calls settle on the deployment's MOCK FEED on Base Sepolia (synthetic prices, not market data), and the page keeps that label on the call. The escrow, the seller agent and settlement never read the reference data.
+- **Before reveal** the call's feed is hidden (T7), so the block lists every paired mock feed, the same for every call. After reveal it shows the revealed feed's pair only.
+- **Read-only.** GET requests to the API, and one JSON-RPC batch of `eth_chainId` and `eth_call` to a Base mainnet endpoint. No key, no wallet, no signature, no transaction.
+  - The module (`src/reference/`) imports nothing outside its folder: no chain library and no key loader.
+  - Its JSON-RPC builder refuses every other method before anything is sent.
+  - A test checks that no signing or transaction code path is reachable from it.
+- **Cached, with the time it was read.** The sources are asked only when `/reference` is requested, at most once a minute, with a 5-second timeout per request.
+  - The API down: the cached data, marked stale, with the time it was read.
+  - The RPC down, or answering for a chain other than 8453: the NAV value comes from the API's `nav_price`, which reports the same feeds.
+  - Nothing read yet: "unavailable", and nothing else.
+- **What the value is.** Base's documentation describes these feeds as total-return values. `nav_price` "is not a live bid/ask or execution price". Off market hours a feed holds its last value, so the update time is always shown.
+
+Sources, checked against Base's documentation on 7 Dec 2026:
+
+| Source | What it gives | Documentation |
+|---|---|---|
+| `GET https://api.coinbase.com/v1/tokenized-stocks` (public, no key) | the token list, 100 records per page, at most 5 pages per refresh | <https://docs.base.org/sdks/tokenized-stocks/overview>, <https://docs.base.org/sdks/tokenized-stocks/api-reference/list-tokenized-stocks> |
+| `GET https://api.coinbase.com/v1/tokenized-stocks/nav-feeds` | each token's Chainlink NAV feed address | <https://docs.base.org/sdks/tokenized-stocks/api-reference/list-nav-feed-addresses> |
+| `REFERENCE_RPC_URL`, by default `https://mainnet.base.org` (Base's public endpoint, chain 8453, rate-limited) | `decimals()` and `latestRoundData()` on each NAV feed (a Chainlink V3 aggregator, 8 decimals) | <https://docs.base.org/build-on-base/integrate-defi/list-tokenized-stocks>, <https://docs.base.org/get-started/connect-to-base> |
+
+The tests use answers of these sources recorded on 7 Dec 2026 (`test/fixtures/reference/`, with its own README), so they never reach the network.
 
 ## Pages and headers for browsers (M7)
 
@@ -168,6 +199,8 @@ Environment variables only. The one that can hold a key is `DEMO_SIGNING_KEY`; p
 | `DEMO_PAUSED` | unset | `1` or `true`: start paused |
 | `DEMO_PER_QUOTE_CAP` | `1` | test USDC per quote; can only be lowered |
 | `DEMO_DAILY_CAP` | `25` | test USDC of signed quotes per UTC day; can only be lowered |
+| `REFERENCE_TOKENS` | unset | R2: `<mock feed>=<token>,...`, pairing mock feeds of the deployment with tokenized stocks on Base mainnet (by address). Unset: no reference data |
+| `REFERENCE_RPC_URL` | `https://mainnet.base.org` (public, no key) | R2: a Base mainnet endpoint, `https` only, for `eth_chainId` and `eth_call`. Never printed: a URL can hold a key |
 
 `GEO_SOURCE` is required, or the server refuses to start.
 
@@ -211,6 +244,7 @@ There is no deployment yet. Any deploy first needs Patrick to run `docs/DEPLOY.m
 - the configuration, including the stated country source and every value that is not one;
 - the demo signing key: loading, refusals that never repeat the key, the chain rule, the pause switch and the caps;
 - the no-US notice check: the page shell, every route and every status the server answers with;
+- the reference data (R2), with the recorded answers of the API and of Base mainnet: parsing, the cache and its stale marking, the route, and that no signing or transaction code path is reachable from `src/reference/`;
 - the real HTTP server on a local socket, with a fake RPC for the startup checks.
 
 Every key in these tests is generated when the test runs and thrown away with it. No key is written in the repository.

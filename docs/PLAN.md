@@ -28,6 +28,7 @@ Out of the MVP: other chains, mainnet, real USDC, real stocks, KYC, fees, US acc
 - No private keys, seed phrases or API keys in the repo, logs or chat. Test keys are generated locally by a human
   and gitignored.
 - No mainnet. No deploys that a human did not run. No paid services. Testnet and test USDC only.
+  - One exception, approved by Patrick on 7 Dec 2026 at 14:47 CET (R2): read-only Base mainnet data for the reference data beside each call. No wallet, no signing, no transactions, no funds.
 - Do not register, submit, post on X or contact anyone.
 - Disclaimer used verbatim. No performance or hit-rate claims. Claw Guard, if reused, is described only as
   "uses checks adapted from our unaudited Claw Guard prototype".

@@ -1,4 +1,4 @@
-import type { StatusJson } from './api.ts';
+import type { ReferenceEntry, ReferenceJson, StatusJson } from './api.ts';
 import type { State } from './flow.ts';
 import { escapeHtml as e } from './html.ts';
 import {
@@ -9,6 +9,8 @@ import {
   MECHANISM,
   MOCK_FEED_NOTICE,
   NO_US_NOTICE,
+  REFERENCE_LABEL,
+  REFERENCE_NOTE,
 } from './notice.ts';
 import { formatUsdc } from './wire.ts';
 
@@ -28,8 +30,52 @@ const SETTLEMENT_TEXT: Record<string, string> = {
   NotSettled: 'Refunded to the buyer: the call was not settled in time.',
 };
 
-/** One call's status, from the server's on-chain view. Every value is escaped. */
-export function renderStatus(s: StatusJson): string {
+/** One mock feed and its reference token on Base mainnet, with the NAV value read for it. */
+function referenceEntry(x: ReferenceEntry): string {
+  const t = x.token;
+  const token =
+    t === null
+      ? 'Its reference token is not listed by the Tokenized Stocks API.'
+      : `${e(t.symbol)} (${e(t.name)}), token <code>${e(t.address)}</code>${t.multiplier === null ? '' : `, multiplier ${e(t.multiplier)}`}.`;
+  const nav =
+    x.navFeed === null
+      ? 'No NAV feed for this token.'
+      : x.nav === null
+        ? `No NAV value from the feed <code>${e(x.navFeed)}</code>.`
+        : `NAV value ${e(x.nav.value)} at ${e(x.nav.updatedAt)}, ${
+            x.nav.from === 'eth_call'
+              ? `read on-chain with eth_call from the Chainlink feed <code>${e(x.navFeed)}</code>.`
+              : `from the Tokenized Stocks API (the Chainlink feed <code>${e(x.navFeed)}</code> was not read on-chain).`
+          }`;
+  return `<li>Mock feed <code>${e(x.feed)}</code>: ${token} ${nav}</li>`;
+}
+
+/**
+ * R2: the reference data beside a call, labelled. Before reveal the call's feed is hidden (T7), so the block lists
+ * every mock feed's reference token: the same for every call. After reveal it shows the revealed feed's only.
+ */
+function renderReference(s: StatusJson, ref: ReferenceJson): string {
+  const head = `<section class="reference"><h3>${e(REFERENCE_LABEL)}</h3>`;
+  if (ref.state === 'unavailable') return `${head}<p>Reference data is unavailable right now.</p></section>`;
+  const feed = s.reveal?.feed.toLowerCase();
+  const entries = feed === undefined ? ref.entries : ref.entries.filter((x) => x.feed.toLowerCase() === feed);
+  if (entries.length === 0) return '';
+  const read =
+    ref.state === 'stale'
+      ? `<p class="stale"><strong>STALE:</strong> the last refresh failed. This is the data read at ${e(ref.fetchedAt)}.</p>`
+      : `<p>Read at ${e(ref.fetchedAt)} from Coinbase's Tokenized Stocks API and Base mainnet.</p>`;
+  const hidden =
+    feed === undefined
+      ? "<p>The call's feed stays hidden until reveal, so this lists the reference token of each mock feed that has one.</p>"
+      : '';
+  return `${head}${read}${hidden}<ul>${entries.map(referenceEntry).join('')}</ul><p>${e(REFERENCE_NOTE)}</p></section>`;
+}
+
+/**
+ * One call's status, from the server's on-chain view, and the reference data beside it when the server has some.
+ * Every value is escaped.
+ */
+export function renderStatus(s: StatusJson, reference: ReferenceJson | null = null): string {
   const d = s.deadlines ?? {};
   const rows: string[] = [
     `<dt>Status</dt><dd>${e(s.status)}</dd>`,
@@ -53,7 +99,7 @@ export function renderStatus(s: StatusJson): string {
     const text = SETTLEMENT_TEXT[s.settlement.reason] ?? `${s.settlement.result} (${s.settlement.reason})`;
     rows.push(`<dt>Result</dt><dd>${e(text)} <small>${e(time(s.settlement.settledAt))}</small></dd>`);
   }
-  return `<dl class="status">${rows.join('')}</dl>`;
+  return `<dl class="status">${rows.join('')}</dl>${reference === null ? '' : renderReference(s, reference)}`;
 }
 
 function attestation(state: State): string {
@@ -102,7 +148,7 @@ function buy(state: State): string {
       if (r === null) break;
       parts.push(`<p>Paid. Receipt for call <code>${e(r.callId)}</code>, transaction <code>${e(r.txHash)}</code>.</p>`);
       parts.push(`<button data-action="refresh"${state.busy ? ' disabled' : ''}>Refresh status</button>`);
-      if (state.status !== null) parts.push(renderStatus(state.status));
+      if (state.status !== null) parts.push(renderStatus(state.status, state.reference));
       break;
     }
     case 'blocked':
@@ -119,7 +165,7 @@ function lookup(state: State): string {
       : l.error !== null
         ? `<p class="error">${e(l.error)}</p>`
         : l.status !== null
-          ? renderStatus(l.status)
+          ? renderStatus(l.status, state.reference)
           : '';
   return `<section class="lookup"><h2>Check a call</h2>
 <form data-action="lookup"><input name="callId" placeholder="0x..." autocomplete="off" value="${e(l?.callId ?? '')}"><button type="submit">Check</button></form>${result}</section>`;

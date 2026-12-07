@@ -7,7 +7,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { BaseError } from 'viem';
-import { describeGeo, loadConfig } from './config.ts';
+import { describeGeo, describeReference, loadConfig } from './config.ts';
 import { type KeyIo, demoLines, demoWallets, loadDemoSigning, pauseSwitch } from './demoKey.ts';
 import { startServer } from './server.ts';
 
@@ -42,6 +42,7 @@ async function main(): Promise<void> {
 
   say(`x402 server (chain ${config.deployment.chainId}) listening on ${server.url}`);
   say(describeGeo(config.geo));
+  say(describeReference(config.reference));
   if (demo === undefined || wallets === undefined) {
     say('no demo signing key: this server holds no key, and quotes answer 503');
   } else {

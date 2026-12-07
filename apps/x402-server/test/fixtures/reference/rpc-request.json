@@ -1,0 +1,56 @@
+[
+  {
+    "jsonrpc": "2.0",
+    "id": 0,
+    "method": "eth_chainId",
+    "params": []
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "eth_call",
+    "params": [
+      {
+        "to": "0xFaf869185383a24F8cb00e27BdA6b63B9905DCb4",
+        "data": "0x313ce567"
+      },
+      "latest"
+    ]
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 2,
+    "method": "eth_call",
+    "params": [
+      {
+        "to": "0xFaf869185383a24F8cb00e27BdA6b63B9905DCb4",
+        "data": "0xfeaf968c"
+      },
+      "latest"
+    ]
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 3,
+    "method": "eth_call",
+    "params": [
+      {
+        "to": "0x5bF49E0ffA937CE2FfF033c739aD7C634c4D34F2",
+        "data": "0x313ce567"
+      },
+      "latest"
+    ]
+  },
+  {
+    "jsonrpc": "2.0",
+    "id": 4,
+    "method": "eth_call",
+    "params": [
+      {
+        "to": "0x5bF49E0ffA937CE2FfF033c739aD7C634c4D34F2",
+        "data": "0xfeaf968c"
+      },
+      "latest"
+    ]
+  }
+]

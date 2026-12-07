@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Fetch } from '../src/api.ts';
 import { type Eip1193, type State, createFlow } from '../src/flow.ts';
 import type { Requirements } from '../src/wire.ts';
-import { BUYER, CALL_ID, SIGNATURE, serverRequirements } from './fixtures.ts';
+import { BUYER, CALL_ID, SIGNATURE, serverReference, serverRequirements } from './fixtures.ts';
 
 const RECEIPT = { callId: CALL_ID, txHash: `0x${'44'.repeat(32)}`, status: 'Paid', buyer: BUYER };
 const STATUS = { callId: CALL_ID, status: 'Paid', deadlines: { sealBy: '1700000600' } };
@@ -272,5 +272,87 @@ describe('the buy flow: every other answer is explained', () => {
     const { flow } = await ready({ srv: server(req, { status: [502, { error: 'chain_unavailable' }] }) });
     await flow.lookup(CALL_ID);
     expect(flow.state.lookup?.error).toBe('chain_unavailable');
+  });
+});
+
+// R2: the reference data (Base mainnet, read-only) is loaded on its own, apart from the buy flow: it never makes the
+// page busy, never shows in the buy flow's errors, and the buy flow's requests stay as they were.
+describe('reference data (R2, Base mainnet, read-only)', () => {
+  function referenceServer(answers: ([number, unknown] | 'network')[]) {
+    const urls: string[] = [];
+    const fetch: Fetch = (url) => {
+      urls.push(url);
+      const answer = answers.shift() ?? 'network';
+      if (answer === 'network') return Promise.reject(new TypeError('Failed to fetch'));
+      return Promise.resolve(new Response(JSON.stringify(answer[1]), { status: answer[0] }));
+    };
+    const states: State[] = [];
+    const flow = createFlow({ fetch, wallet: wallet(), onChange: (s) => states.push(s) });
+    return { flow, urls, states };
+  }
+
+  it('starts without any, then loads the snapshot from GET /reference', async () => {
+    const reference = await serverReference();
+    const { flow, urls, states } = referenceServer([[200, reference]]);
+    expect(flow.state.reference).toBeNull();
+    await flow.loadReference();
+    expect(flow.state.reference).toEqual(reference);
+    expect(urls).toEqual(['/reference']);
+    expect(flow.state).toMatchObject({ step: 'start', busy: false, error: null });
+    expect(states.some((s) => s.busy)).toBe(false);
+  });
+
+  it('a newer snapshot replaces the one shown', async () => {
+    const { flow } = referenceServer([
+      [200, await serverReference()],
+      [200, await serverReference('stale')],
+    ]);
+    await flow.loadReference();
+    await flow.loadReference();
+    expect(flow.state.reference?.state).toBe('stale');
+  });
+
+  it('a server without reference data (404): none shown', async () => {
+    const { flow } = referenceServer([
+      [200, await serverReference()],
+      [404, { error: 'not_found' }],
+    ]);
+    await flow.loadReference();
+    await flow.loadReference();
+    expect(flow.state.reference).toBeNull();
+  });
+
+  it('a 451 blocks the page, as every other answer does', async () => {
+    const { flow } = referenceServer([[451, { error: 'unavailable_in_region' }]]);
+    await flow.loadReference();
+    expect(flow.state.step).toBe('blocked');
+  });
+
+  it.each<[string, [number, unknown] | 'network']>([
+    ['a 502', [502, { error: 'reference_unavailable' }]],
+    ['a network failure', 'network'],
+    ['a malformed snapshot', [200, { entries: 'x' }]],
+  ])('%s keeps the last snapshot, marked stale, and is not a buy-flow error', async (_name, failure) => {
+    const reference = await serverReference();
+    const { flow } = referenceServer([[200, reference], failure]);
+    await flow.loadReference();
+    await flow.loadReference();
+    expect(flow.state.reference).toEqual({
+      ...reference,
+      state: 'stale',
+      entries: reference.entries.map((e) => ({ ...e, stale: true })),
+    });
+    expect(flow.state.error).toBeNull();
+  });
+
+  it('a failure with nothing loaded yet shows nothing, and an unavailable snapshot stays as it is', async () => {
+    const first = referenceServer([[502, { error: 'reference_unavailable' }]]);
+    await first.flow.loadReference();
+    expect(first.flow.state.reference).toBeNull();
+    const unavailable = await serverReference('unavailable');
+    const second = referenceServer([[200, unavailable], 'network']);
+    await second.flow.loadReference();
+    await second.flow.loadReference();
+    expect(second.flow.state.reference).toEqual(unavailable);
   });
 });

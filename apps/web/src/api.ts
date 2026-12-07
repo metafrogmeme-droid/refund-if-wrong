@@ -48,6 +48,34 @@ export type StatusOutcome =
   | { kind: 'blocked' }
   | { kind: 'error'; message: string };
 
+/**
+ * R2: reference data the server reads from Base mainnet (read-only): the tokenized stock paired with each mock feed
+ * and the latest value of its Chainlink NAV feed. Shown beside a call; the call settles on its mock feed.
+ */
+export interface ReferenceEntry {
+  feed: string;
+  token: { address: string; symbol: string; name: string; multiplier: string | null } | null;
+  navFeed: string | null;
+  nav: { value: string; updatedAt: string; from: 'eth_call' | 'api' } | null;
+  fetchedAt: string;
+  stale: boolean;
+}
+
+export interface ReferenceJson {
+  label: string;
+  chainId: number;
+  state: 'fresh' | 'stale' | 'unavailable';
+  fetchedAt: string | null;
+  entries: ReferenceEntry[];
+}
+
+export type ReferenceOutcome =
+  | { kind: 'reference'; reference: ReferenceJson }
+  /** The server shows no reference data (404). */
+  | { kind: 'none' }
+  | { kind: 'blocked' }
+  | { kind: 'error'; message: string };
+
 async function send(fetch: Fetch, url: string, init: RequestInit): Promise<{ status: number; body: unknown } | null> {
   let res: Response;
   try {
@@ -138,6 +166,59 @@ export async function fetchStatus(fetch: Fetch, callId: string): Promise<StatusO
       return { kind: 'status', status: res.body as StatusJson };
     case 404:
       return { kind: 'not_found' };
+    case 451:
+      return { kind: 'blocked' };
+    default:
+      return { kind: 'error', message: errorOf(res.body) };
+  }
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isText = (v: unknown): v is string => typeof v === 'string';
+const textOrNull = (v: unknown) => v === null || isText(v);
+
+const isToken = (v: unknown) =>
+  isObject(v) && isText(v.address) && isText(v.symbol) && isText(v.name) && textOrNull(v.multiplier);
+
+const isNav = (v: unknown) =>
+  isObject(v) && isText(v.value) && isText(v.updatedAt) && (v.from === 'eth_call' || v.from === 'api');
+
+const isEntry = (v: unknown) =>
+  isObject(v) &&
+  isText(v.feed) &&
+  (v.token === null || isToken(v.token)) &&
+  textOrNull(v.navFeed) &&
+  (v.nav === null || isNav(v.nav)) &&
+  isText(v.fetchedAt) &&
+  typeof v.stale === 'boolean';
+
+/** The reference data snapshot, if it has the shape the page shows (Base mainnet, chain 8453); otherwise it throws. */
+export function parseReference(body: unknown): ReferenceJson {
+  const ok =
+    isObject(body) &&
+    isText(body.label) &&
+    body.chainId === 8453 &&
+    (body.state === 'fresh' || body.state === 'stale' || body.state === 'unavailable') &&
+    textOrNull(body.fetchedAt) &&
+    Array.isArray(body.entries) &&
+    body.entries.every(isEntry);
+  if (!ok) throw new Error('unexpected reference data');
+  return body as unknown as ReferenceJson;
+}
+
+/** GET /reference (R2): nothing is paid or attested for it. */
+export async function fetchReference(fetch: Fetch): Promise<ReferenceOutcome> {
+  const res = await send(fetch, '/reference', { headers: { accept: 'application/json' } });
+  if (res === null) return NETWORK_ERROR;
+  switch (res.status) {
+    case 200:
+      try {
+        return { kind: 'reference', reference: parseReference(res.body) };
+      } catch {
+        return { kind: 'error', message: 'unexpected reference data' };
+      }
+    case 404:
+      return { kind: 'none' };
     case 451:
       return { kind: 'blocked' };
     default:
