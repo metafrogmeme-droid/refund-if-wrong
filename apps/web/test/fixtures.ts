@@ -3,6 +3,9 @@
 import { receiveAuthorizationTypedData } from '@riw/adapter-base';
 import { DEFAULT_TERMS, type Hex, deriveCallId } from '@riw/core';
 import { createPaidFlow } from '../../x402-server/src/paid.ts';
+import { REFRESH_MS, createReferenceService } from '../../x402-server/src/reference/service.ts';
+import { MAPPING, RECORDED_AT, RPC, fakeSources } from '../../x402-server/test/fixtures/reference.ts';
+import type { ReferenceJson } from '../src/api.ts';
 import type { Requirements } from '../src/wire.ts';
 
 export const ESCROW: Hex = '0x00000000000000000000000000000000000000e5';
@@ -47,4 +50,26 @@ export async function serverRequirements(): Promise<Requirements> {
   });
   const { requirements } = await flow.quote(BUYER);
   return JSON.parse(JSON.stringify(requirements)) as Requirements;
+}
+
+/**
+ * R2: the reference data snapshot exactly as the x402 server builds it (its real service, with the recorded answers
+ * of Coinbase's Tokenized Stocks API and Base mainnet behind a fake fetch: no network), round-tripped through JSON.
+ * The mock feeds are 0x…fe (TSLAc), 0x…fd (GOOGLc) and 0x…fc (RKTc, which has no NAV feed).
+ */
+export async function serverReference(
+  when: 'fresh' | 'rpc down' | 'stale' | 'unavailable' = 'fresh',
+): Promise<ReferenceJson> {
+  const src = fakeSources();
+  const clock = { t: RECORDED_AT };
+  const service = createReferenceService({ tokens: MAPPING, rpcUrl: RPC, fetch: src.fetch, now: () => clock.t });
+  if (when === 'rpc down') src.set({ rpc: 'down' });
+  if (when === 'unavailable') src.set({ api: 'down' });
+  let snapshot = await service.snapshot();
+  if (when === 'stale') {
+    src.set({ api: 'down', rpc: 'down' });
+    clock.t += REFRESH_MS;
+    snapshot = await service.snapshot();
+  }
+  return JSON.parse(JSON.stringify(snapshot)) as ReferenceJson;
 }

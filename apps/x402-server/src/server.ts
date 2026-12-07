@@ -13,6 +13,7 @@ import { createCountryResolver } from './geo/resolve.ts';
 import { RefusedError, type SigningGuard } from './limits.ts';
 import { checkPageNotice, noticeGuard } from './noticeCheck.ts';
 import { type PaidFlow, type QuoteSigner, createPaidFlow } from './paid.ts';
+import { type Fetch, createReferenceService } from './reference/service.ts';
 
 export interface RunningServer {
   url: string;
@@ -31,6 +32,12 @@ export interface ServerWallets {
   relayer: WalletClient<Transport, Chain, Account>;
   /** The pause switch and the caps on those two keys (limits.ts). */
   guard?: SigningGuard;
+}
+
+/** How the reference data (R2) is read: the global fetch and clock unless a test passes recorded sources. */
+export interface ServerOptions {
+  fetch?: Fetch;
+  now?: () => number;
 }
 
 /** Quote seconds: a quote and the buyer's authorization stay valid this long. */
@@ -57,8 +64,15 @@ function readShell(webDir: string): string | undefined {
   }
 }
 
-/** Starts the HTTP server. Without `wallets`, the chain client is read-only and the server holds no key. */
-export async function startServer(config: ServerConfig, wallets?: ServerWallets): Promise<RunningServer> {
+/**
+ * Starts the HTTP server. Without `wallets`, the chain client is read-only and the server holds no key. The reference
+ * data (R2) gets no wallet in any case: only its settings, a fetch and a clock.
+ */
+export async function startServer(
+  config: ServerConfig,
+  wallets?: ServerWallets,
+  options: ServerOptions = {},
+): Promise<RunningServer> {
   // The no-US notice check on the page, before anything else: a page shell that does not show the notice and the
   // disclaimer is not served, so the server does not start with one. (The route checks again on every request.)
   const shell = config.webDir === undefined ? undefined : readShell(config.webDir);
@@ -104,12 +118,24 @@ export async function startServer(config: ServerConfig, wallets?: ServerWallets)
     });
   }
 
+  const settings = config.reference;
+  const reference =
+    settings === undefined
+      ? undefined
+      : createReferenceService({
+          tokens: settings.tokens,
+          rpcUrl: settings.rpcUrl,
+          fetch: options.fetch ?? fetch,
+          now: options.now ?? Date.now,
+        });
+
   const app = createApp({
     resolveCountry,
     status: adapter,
     chain: caip2(chain.id),
     ...(paid === undefined ? {} : { paid }),
     ...(config.webDir === undefined ? {} : { webDir: config.webDir }),
+    ...(reference === undefined ? {} : { reference }),
   });
 
   const server = await new Promise<ReturnType<typeof serve>>((resolve) => {

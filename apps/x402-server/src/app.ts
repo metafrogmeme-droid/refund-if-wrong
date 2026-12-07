@@ -16,6 +16,7 @@ import {
   encodePaymentResponse,
 } from './payment.ts';
 import { CONTENT_SECURITY_POLICY, attestationPage, blockedPage } from './pages.ts';
+import type { ReferenceService } from './reference/service.ts';
 import { statusBody } from './status.ts';
 
 /** The attestation a buyer must send before any paid call (docs/PLAN.md section 8). */
@@ -33,6 +34,8 @@ export interface AppDeps {
   paid?: PaidFlow;
   /** The buyer page (apps/web: index.html, style.css and the compiled dist/*.js), served behind the same gate. */
   webDir?: string;
+  /** R2: reference data from Base mainnet, read-only (reference/service.ts). Absent: no /reference route. */
+  reference?: ReferenceService;
 }
 
 /** What @hono/node-server puts in c.env. Only the socket's peer address is read. */
@@ -113,6 +116,18 @@ export function createApp(deps: AppDeps): Hono<{ Bindings: Bindings }> {
   app.notFound((c) => c.json({ error: 'not_found' }, 404));
 
   app.get('/notice', (c) => c.json({ ...notice, attestation }));
+
+  // R2: the reference data snapshot. Shown beside a call; settlement never reads it.
+  const reference = deps.reference;
+  if (reference !== undefined) {
+    app.get('/reference', async (c) => {
+      try {
+        return c.json(await reference.snapshot());
+      } catch {
+        return c.json({ error: 'reference_unavailable' }, 502);
+      }
+    });
+  }
 
   const webDir = deps.webDir;
   if (webDir !== undefined) {

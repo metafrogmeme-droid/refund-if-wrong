@@ -1,5 +1,7 @@
 import { BASE_SEPOLIA_PUBLIC_RPC, type Deployment, LOCAL_CHAIN_ID, parseDeployment } from '@riw/adapter-base';
 import { EDGE_HEADERS, type EdgeHeader } from './geo/resolve.ts';
+import { BASE_PUBLIC_RPC } from './reference/chainlink.ts';
+import type { ReferenceSettings } from './reference/service.ts';
 
 /** The country sources a host can state in GEO_SOURCE. There is no value that switches the geo gate off. */
 export const GEO_SOURCES = ['ip-database', 'edge-header'] as const;
@@ -22,6 +24,8 @@ export interface ServerConfig {
   rpcUrl: string;
   /** The buyer page directory (apps/web, after `pnpm build:web`). Unset: no page, API only. */
   webDir?: string;
+  /** R2: reference data from Base mainnet, read-only, beside each call. Unset: no /reference route. */
+  reference?: ReferenceSettings;
 }
 
 function integer(value: string | undefined, name: string, fallback: number, min: number, max: number): number {
@@ -69,6 +73,44 @@ export function describeGeo(geo: GeoConfig): string {
   return `country source: ${source}, ${proxies}; US persons and unknown locations get 451`;
 }
 
+const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
+const ENTRY = 'REFERENCE_TOKENS: each entry is <mock feed>=<token>, two addresses, comma-separated';
+
+/**
+ * R2 (approved on 7 Dec 2026, read-only): REFERENCE_TOKENS pairs mock feeds of the deployment with tokenized stocks on
+ * Base mainnet, e.g. `0x<mock feed>=0x<token>,...`. Calls still settle on the mock feed: this only says which token's
+ * reference data is shown beside it. REFERENCE_RPC_URL is a Base mainnet endpoint (default: Base's public one).
+ */
+function loadReference(env: Record<string, string | undefined>, deployment: Deployment): ReferenceSettings | undefined {
+  const list = (env.REFERENCE_TOKENS ?? '').trim();
+  const rpc = env.REFERENCE_RPC_URL ?? '';
+  if (list === '') {
+    if (rpc !== '')
+      throw new Error('REFERENCE_RPC_URL needs REFERENCE_TOKENS (the mock feeds to show reference data for)');
+    return undefined;
+  }
+  const mockFeeds = new Set(deployment.feeds.map((f) => f.address.toLowerCase()));
+  const tokens: { feed: `0x${string}`; token: `0x${string}` }[] = [];
+  for (const entry of list.split(',')) {
+    const [feed = '', token = '', ...rest] = entry.trim().split('=');
+    if (rest.length > 0 || !ADDRESS.test(feed) || !ADDRESS.test(token)) throw new Error(ENTRY);
+    const key = feed.toLowerCase() as `0x${string}`;
+    if (!mockFeeds.has(key)) throw new Error(`REFERENCE_TOKENS: ${feed} is not one of the deployment's mock feeds`);
+    if (tokens.some((t) => t.feed === key)) throw new Error(`REFERENCE_TOKENS: the mock feed ${feed} is listed twice`);
+    tokens.push({ feed: key, token: token.toLowerCase() as `0x${string}` });
+  }
+  const rpcUrl = rpc === '' ? BASE_PUBLIC_RPC : rpc;
+  if (!/^https:\/\/[^\s/]+/.test(rpcUrl)) throw new Error('REFERENCE_RPC_URL must be an https URL');
+  return { tokens, rpcUrl };
+}
+
+/** One line for the operator at startup. Never the endpoint: its URL can hold an API key. */
+export function describeReference(reference: ReferenceSettings | undefined): string {
+  if (reference === undefined) return 'reference data: off';
+  const n = reference.tokens.length;
+  return `reference data (Base mainnet, read-only): ${n} mock ${n === 1 ? 'feed' : 'feeds'} with a reference token; no signing key, nothing signed or sent`;
+}
+
 /**
  * Reads the server's settings from environment variables. Nothing here reads, accepts or needs a key (the demo
  * signing key has its own loader, demoKey.ts). It refuses to start without a stated country source, and it refuses
@@ -89,6 +131,7 @@ export function loadConfig(env: Record<string, string | undefined>, readText: (p
         ? 'http://127.0.0.1:8545'
         : BASE_SEPOLIA_PUBLIC_RPC;
   if (!/^https?:\/\//.test(rpcUrl)) throw new Error('RPC_URL must be an http(s) URL');
+  const reference = loadReference(env, deployment);
 
   return {
     host: env.HOST !== undefined && env.HOST !== '' ? env.HOST : '127.0.0.1',
@@ -97,5 +140,6 @@ export function loadConfig(env: Record<string, string | undefined>, readText: (p
     deployment,
     rpcUrl,
     ...(env.WEB_DIR !== undefined && env.WEB_DIR !== '' ? { webDir: env.WEB_DIR } : {}),
+    ...(reference === undefined ? {} : { reference }),
   };
 }

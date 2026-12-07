@@ -8,7 +8,8 @@ The buyer page (M7). It lets a buyer:
 - connect a wallet;
 - get a quote (HTTP 402);
 - let the wallet sign the EIP-3009 authorization and pay through the x402 server;
-- follow any call's status up to its settlement.
+- follow any call's status up to its settlement;
+- see reference data beside each call (R2), labelled "Reference data (Base mainnet, read-only)", when the server has some.
 
 ## How it is built
 
@@ -27,6 +28,10 @@ The buyer page (M7). It lets a buyer:
   - the DB-IP credit that the CC BY 4.0 licence requires.
 
   The static `index.html` shows them too, before any script runs. The server serves it only if it passes the no-US notice check (`apps/x402-server/src/noticeCheck.ts`), and a test runs the same check on every step of the flow.
+- **Reference data (R2)** comes from the server's `GET /reference`; the browser calls no other site. Beside a call the page shows the tokenized stock paired with its mock feed, the NAV value and its update time:
+  - the call keeps its MOCK FEED label, and the block says that the call settles on its mock feed, not on this value;
+  - before reveal it lists every paired mock feed, the same for every call, so the call's feed stays hidden (T7);
+  - cached data is marked STALE with the time it was read. If the page cannot reach the server, it keeps the last data it had, marked stale too.
 - **Hardening:**
   - every value from outside is HTML-escaped before rendering;
   - the server sends a strict Content-Security-Policy: no inline scripts or styles, nothing from other origins, no framing.
@@ -36,7 +41,7 @@ The buyer page (M7). It lets a buyer:
 | File | What it does |
 |---|---|
 | `src/wire.ts` | reads the `escrow-3009` requirements; pre-sign checks; the wallet's EIP-712 payload; the `X-PAYMENT` header |
-| `src/api.ts` | the three server calls: quote, paid retry, status |
+| `src/api.ts` | the server calls: quote, paid retry, status, and the reference data (with a strict shape check) |
 | `src/flow.ts` | the buy flow's state and steps (injected `fetch` and wallet) |
 | `src/view.ts` | renders a state to escaped HTML; plain-words settlement results |
 | `src/notice.ts` | the notice texts; a test checks them against `packages/core` |
@@ -49,6 +54,7 @@ The buyer page (M7). It lets a buyer:
 - **every pre-sign check;**
 - **the API mapping;**
 - **the whole flow with a fake server and wallet,** including refusing to sign mismatched requirements, a rejected signature and the server's `503`, whatever its reason (no key, paused or at a limit);
-- **the renderer:** notices on every screen, the server's no-US notice check on every step, escaping, and every settlement text.
+- **the renderer:** notices on every screen, the server's no-US notice check on every step, escaping, and every settlement text;
+- **the reference data,** with snapshots the server's own code builds from the recorded answers of its sources: its label, its place beside a call, the hidden feed before reveal, the stale and unavailable states, and escaping.
 
 The root claims test also scans `src/` and `index.html` for banned claims. CI fails below 80% line coverage in `src/`.
