@@ -138,7 +138,9 @@ DEMO_SIGNING_KEY_FILE="$HOME/riw-keys/x402-demo.key" pnpm --silent --filter @riw
 
 The seller agent seals, reveals and settles calls with the seller key, but only in live mode (`--live`, `apps/seller-agent/README.md`). Live mode is off by default and runs on Base Sepolia (84532) only. The key should hold a little test ETH and nothing else: no mainnet funds.
 
-Create it in a file outside the repo that only you can read. The key is not printed:
+The seller key is **a key file only (decided on 7 Dec 2026)**, on Base Sepolia testnet only: chmod 600, gitignored, never committed or logged. The agent reads it from the file that `SELLER_KEY_FILE` names; `SELLER_KEY` is refused, so the key is never typed on a command line.
+
+Create it in a file outside the repo that only you can read (`umask 077` gives it mode 600). The key is not printed:
 
 ```bash
 mkdir -p -m 700 "$HOME/riw-keys" && (umask 077 && openssl rand -hex 32 > "$HOME/riw-keys/seller.key")
@@ -152,7 +154,7 @@ SELLER_KEY_FILE="$HOME/riw-keys/seller.key" pnpm --silent --filter @riw/seller-a
 
 - **That address is `SELLER`** in step 3.
 - **It needs a little test ETH** (step 2): it pays the gas of the seal, the reveal and the settlement.
-- **Never commit the file,** and keep it out of synced folders, chats and screenshots. The agent refuses a key file inside the repo, and one that other users can read.
+- **Never commit the file,** and keep it out of synced folders, chats and screenshots. The agent refuses a key file inside the repo, and one that other users can read. Key files (`*.key`, `keys/`) are gitignored as well.
 - **It cannot move escrowed funds** (threat model T14). If it leaks, it can seal calls in the agent's place, and those calls are refunded because the agent cannot reveal them; it can also withdraw the test USDC credited to the seller.
 - **When the demo is over, delete the file.**
 

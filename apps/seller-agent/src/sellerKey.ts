@@ -1,6 +1,7 @@
 // The seller key for the agent's live mode (decided 6 Dec 2026): a throwaway Base Sepolia key, the escrow's seller,
-// holding test ETH for gas only. It comes from a file outside the repository or from an environment variable, never
-// from the repository. Without it the agent runs as a dry run, and only a dry run.
+// holding test ETH for gas only. It comes from a key file only (decided 7 Dec 2026): outside the repository, readable
+// by its owner only (chmod 600), never committed or logged. The variable SELLER_KEY is refused, since a key typed into
+// a variable ends up in shell history. Without the key file the agent runs as a dry run, and only a dry run.
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { type PrivateKeyAccount, privateKeyToAccount } from 'viem/accounts';
 
@@ -24,12 +25,14 @@ function isInside(root: string, path: string): boolean {
   return rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 }
 
-/** Reads the key text from the one place it was given in. `name` is the setting to name in an error. */
+/** Reads the key text from the key file. `name` is the setting to name in an error. */
 function keyText(env: Record<string, string | undefined>, io: KeyIo): { text: string; name: string } | undefined {
-  const inline = given(env.SELLER_KEY);
+  if (given(env.SELLER_KEY) !== undefined) {
+    throw new Error(
+      `SELLER_KEY is not read: the seller key comes from a key file only. Unset it, and set SELLER_KEY_FILE (docs/DEPLOY.md step 1) (${NOT_REPEATED})`,
+    );
+  }
   const file = given(env.SELLER_KEY_FILE);
-  if (inline !== undefined && file !== undefined) throw new Error('set SELLER_KEY_FILE or SELLER_KEY, not both');
-  if (inline !== undefined) return { text: inline, name: 'SELLER_KEY' };
   if (file === undefined) return undefined;
 
   if (io.repoRoot !== undefined && isInside(io.repoRoot, file)) {
@@ -42,8 +45,9 @@ function keyText(env: Record<string, string | undefined>, io: KeyIo): { text: st
 }
 
 /**
- * Loads the seller key from SELLER_KEY_FILE or SELLER_KEY. Without either it loads nothing, and the agent stays a dry
- * run. The key lives inside the returned account's closures: no property holds it, so printing the account prints no key.
+ * Loads the seller key from the key file that SELLER_KEY_FILE names, and refuses SELLER_KEY. Without the key file it
+ * loads nothing, and the agent stays a dry run. The key lives inside the returned account's closures: no property holds
+ * it, so printing the account prints no key.
  */
 export function loadSellerKey(env: Record<string, string | undefined>, io: KeyIo): PrivateKeyAccount | undefined {
   const key = keyText(env, io);

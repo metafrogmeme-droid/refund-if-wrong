@@ -2,13 +2,13 @@
 
 > Hackathon demo on Base Sepolia with test USDC only. Calls are demo outputs, not investment advice or a recommendation to trade. Not available to US persons. Unaudited.
 
-**Drafts only. Nothing here has been recorded, posted, registered or submitted.** Patrick records, posts and submits, each only with his explicit yes (`CLAUDE_BRIEF.md` sections 9 and 10). Nobody else registers, posts, submits or contacts anyone.
+**Drafts only. Nothing here has been recorded, posted, registered or submitted.** Patrick records and posts, each only with his explicit yes. Chief submits the form once Patrick has reviewed its wording and said yes (decided on 7 Dec 2026; `CLAUDE_BRIEF.md` sections 9 and 10). Nobody else registers, posts, submits or contacts anyone.
 
 | File | What it is | Who acts |
 |---|---|---|
 | [`video-script.md`](video-script.md) | The demo video: scenes, narration and what is on screen | Patrick records |
 | [`x-post.md`](x-post.md) | The public X post with the video, tagging @buildonbase | Patrick posts |
-| [`form.md`](form.md) | Draft answers for the official Submission Form | Patrick submits |
+| [`form.md`](form.md) | Draft answers for the official Submission Form | Patrick reviews the wording; Chief submits |
 
 `docs/DEMO.md` lists what has to be in place before recording, and the local rehearsal.
 
@@ -45,10 +45,10 @@ From `CLAUDE_BRIEF.md` section 10, with today's status:
 
 - [ ] **Deploy** on Base Sepolia with `docs/DEPLOY.md`: step 0 (the read-only USDC check), the dry run, then the deploy. Not done: nothing is deployed.
 - [ ] **Set up the demo signing key and the country source** as in `docs/DEMO.md` (defaults applied on 6 Dec 2026): a throwaway Base Sepolia key in a file outside the repo, and `GEO_SOURCE` stated on the recording host.
-- [ ] **Set up the seller key** for the seller agent's live mode (decided on 6 Dec 2026: Base Sepolia only, off by default), as in `docs/DEPLOY.md` step 1. Scenes 8 to 10 of the video need it; without it, `video-script.md` has a mixed cut.
+- [ ] **Set up the seller key** for the seller agent's live mode (decided on 6 Dec 2026: Base Sepolia only, off by default; a key file only, decided on 7 Dec 2026), as in `docs/DEPLOY.md` step 1. Scenes 8 to 10 of the video need it; without it, `video-script.md` has a mixed cut.
 - [ ] **Record** the video from `video-script.md`.
 - [ ] **Post** on X from `x-post.md`: Version A, the standard post with the Loom link, tagging @buildonbase (decided on 26 Nov 2026).
-- [ ] **Submit** the form from `form.md`, with the X post's link and the track, so that it is received by 23:59 UTC on Sat 12 Dec 2026 (00:59 CET on Sun 13 Dec).
+- [ ] **Submit** (Chief, once Patrick has reviewed the wording; decided on 7 Dec 2026) the form from `form.md`, with the X post's link and the track, so that it is received by 23:59 UTC on Sat 12 Dec 2026 (00:59 CET on Sun 13 Dec).
 - [ ] **Repo link:** the repo is private; linking it means making it public, which needs Patrick's yes (brief section 10).
 - [ ] **Eligibility:** 18+, not OFAC-sanctioned; Patrick confirms the Team Representative. The entry path is Build Something New, with the wording in `form.md` (approved on 6 Dec 2026).
 - [ ] **The disclaimer** is in the post, the video, the repo and the UI. Repo and UI: done, and checked by `test/claims.test.ts`.
@@ -65,4 +65,6 @@ From `CLAUDE_BRIEF.md` section 10, with today's status:
 - the form names the track and the entry path, and says what was built during the Quest Period: the repository's start date and every merged pull request;
 - the form says testnet only, test funds only and no US users, and keeps the mock feed labelled;
 - every document states the deadline, 12 Dec, the same way, and none still presents 5 Dec as the target;
-- no draft calls the repo public: it is private, and making it public needs Patrick's yes.
+- no draft calls the repo public: it is private, and making it public needs Patrick's yes;
+- the form says that Patrick reviews the wording and Chief submits it, and its disclosures are marked as a draft for Patrick's review;
+- the token answer, for a form that asks about one, is one row of the form's table, and no other line of the drafts answers it.

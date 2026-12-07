@@ -2,12 +2,12 @@
 
 > Hackathon demo on Base Sepolia with test USDC only. Calls are demo outputs, not investment advice or a recommendation to trade. Not available to US persons. Unaudited.
 
-**Draft only. Nothing has been submitted, and nothing has been registered.** Patrick submits the official Submission Form himself, with his explicit yes (`CLAUDE_BRIEF.md` section 10).
+**Draft only. Nothing has been submitted, and nothing has been registered.** Patrick reviews the wording, and Chief submits the official Submission Form (decided on 7 Dec 2026), with Patrick's explicit yes (`CLAUDE_BRIEF.md` section 10).
 
 - **Deadline:** the form has to be received by 23:59 UTC on Sat 12 Dec 2026 (00:59 CET on Sun 13 Dec). The X post has to be live first, because the form asks for its link.
 - **The form's own questions are not known yet.** On 6 Dec 2026 the Quest Page still linked only "Apply Now", the registration form. The Quest Page says registration is not needed to submit.
 - **What these answers cover:** what the Official Rules say the form needs (sections 5, 6 and 9). When the real form is linked, map the answers onto its questions, and check the Quest Page and the rules again first.
-- **Personal details are not written here:** names, email addresses, wallet addresses and X handles. Patrick enters them in the form directly (rules section 6: no unnecessary personal information).
+- **Personal details are not written here:** names, email addresses, wallet addresses and X handles. They go into the form directly when it is submitted (rules section 6: no unnecessary personal information).
 
 ## Fields
 
@@ -21,8 +21,9 @@
 | Repository | `https://github.com/metafrogmeme-droid/refund-if-wrong`, if Patrick agrees to link it (the repo is private; linking it means making it public, which needs Patrick's yes; brief section 10) |
 | Network | Base Sepolia (chain id 84532), the Base testnet. Testnet only, with test funds only (rules section 5: testnet submissions are not judged less favourably) |
 | Contract addresses | (from `deployments/base-sepolia.json` after Patrick's deploy; nothing is deployed yet) |
-| Team and Team Representative | (Patrick enters them; rules section 4) |
-| Contact for winner notification | (Patrick enters it; rules section 9) |
+| Team and Team Representative | (entered in the form directly; rules section 4) |
+| Contact for winner notification | (entered in the form directly; rules section 9) |
+| Token (only if the form asks about one) | No token. |
 
 ## One-line description
 
@@ -93,6 +94,8 @@ Nothing is deployed yet. Add the deploy date here once Patrick has deployed.
 
 ## Limits and disclosures
 
+**Draft wording, for Patrick to review.** Nothing here is final until he has reviewed it (decided on 7 Dec 2026), and Chief submits the form.
+
 - **Testnet only.** Everything runs on Base Sepolia (chain id 84532) or on a local test chain. No mainnet: the deploy script, the chain adapter and the server refuse every other chain.
 - **Test funds only.** Payments are in Circle's test USDC, and gas is paid in test ETH. No real funds, no real stocks, and nothing here trades.
 - **No US users.** The project enables no trading for anyone, and it is not available to US persons:
@@ -103,7 +106,7 @@ Nothing is deployed yet. Add the deploy date here once Patrick has deployed.
 - **Prices come from a clearly labelled mock feed** with synthetic prices set by its operator, not market data. Every screen of the page says MOCK FEED, and each feed's on-chain description starts with "MOCK FEED (synthetic, not market data)". No tokenized-stock price feed that could be read on Base Sepolia without an API key was found.
 - **The calls are demo outputs:** a coin flip on the first mock feed. They are not investment advice or a recommendation to trade, and the agent never trades.
 - **The demo's signing key:** for the demo, the server holds one throwaway Base Sepolia key that signs quotes and relays the buyers' deposits. It is never in the repository, it refuses every chain but 84532, and it sits behind a pause switch and caps of 1.00 test USDC per quote and 25.00 test USDC per UTC day.
-- **The seller agent's key:** in live mode, which is off by default, the agent seals, reveals and settles with one throwaway Base Sepolia key, the escrow's seller. It is never in the repository, it holds test ETH for gas only, and live mode is blocked on every chain but 84532. The key cannot move escrowed funds.
+- **The seller agent's key:** in live mode, which is off by default, the agent seals, reveals and settles with one throwaway key, the escrow's seller, on Base Sepolia testnet only: live mode is blocked on every chain but 84532. The key is in a key file that only its owner can read (chmod 600), outside the repository (key files are gitignored as well), and it is never committed or logged. It holds test ETH for gas only, and it cannot move escrowed funds.
 - **Unaudited.**
 - **No affiliation:** the project is not affiliated with or endorsed by Base, Coinbase, any Quest Partner, any tokenized-stock issuer or any public company. It gives no rights in any company.
 - **If nothing is deployed by submission day,** say so here, and say that the video shows the local test chain.
@@ -115,4 +118,5 @@ Nothing is deployed yet. Add the deploy date here once Patrick has deployed.
 - [ ] The milestone table and the deploy status are up to date.
 - [ ] Patrick confirms eligibility (18+, not OFAC-sanctioned) and the Team Representative.
 - [ ] Patrick has read the Official Rules, in particular the licence (section 11) and the arbitration agreement (section 15 and Appendix 1).
-- [ ] Patrick says yes to submitting, in time for the form to be received by 23:59 UTC on 12 Dec 2026.
+- [ ] Patrick has reviewed the wording, the limits and disclosures included, and says yes to submitting.
+- [ ] Chief submits the form, in time for it to be received by 23:59 UTC on 12 Dec 2026.

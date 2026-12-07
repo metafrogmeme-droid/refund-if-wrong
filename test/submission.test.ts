@@ -13,7 +13,8 @@ const VIDEO_LINK = /https:\/\/www\.loom\.com\/share\/\S+/;
 
 /**
  * Token wording the drafts leave out (decided on 6 Dec 2026): no token of the team's is named, and no token launch is
- * mentioned. The first entry is the team's token, which no document names.
+ * mentioned. The first entry is the team's token, which no document names. The one token answer the form gives, and
+ * only if it asks, is "No token." (decided on 7 Dec 2026).
  */
 const TOKEN_MENTIONS = [
   /\$RCLAW\b|\bRCLAW\b/i,
@@ -461,5 +462,100 @@ describe('the decisions of 6 Dec 2026: country source, recording setup, form wor
 
   it('CLAUDE_BRIEF.md gives the commit author the commits use', () => {
     expect(read('CLAUDE_BRIEF.md')).toContain('- Commit author: HUMANOID-TRADERS <info@humanoid-traders.com>');
+  });
+});
+
+// Decided on 7 Dec 2026 by Patrick: the seller key as a key file is OK on Base Sepolia testnet only (chmod 600,
+// gitignored, never committed or logged); the seller agent's data folder is .seller/; the tunnel check; the disclosure
+// wording stays a draft in the repo that Patrick reviews, and Chief submits the form; if it asks about tokens, no token.
+describe('the decisions of 7 Dec 2026: seller key file, data folder, tunnel check, form review, token answer', () => {
+  const form = read('docs/submission/form.md');
+  const drafts = readdirSync(new URL('docs/submission/', root))
+    .filter((f) => f.endsWith('.md'))
+    .map((f) => `docs/submission/${f}`);
+  const TOKEN_ANSWER = '| Token (only if the form asks about one) | No token. |';
+
+  it('the seller key is a key file only, on Base Sepolia testnet only: chmod 600, gitignored, never committed or logged', () => {
+    for (const path of ['apps/seller-agent/README.md', 'docs/DEPLOY.md']) {
+      const text = squash(read(path));
+      expect(text, path).toMatch(/a key file only \(decided on 7 Dec 2026\)/);
+      for (const condition of ['Base Sepolia testnet only', 'chmod 600', 'gitignored', 'never committed or logged']) {
+        expect(text, `${path}: ${condition}`).toContain(condition);
+      }
+      expect(text, path).toMatch(/`SELLER_KEY` is refused/);
+    }
+  });
+
+  it('no document still offers the variable SELLER_KEY for the seller key', () => {
+    for (const path of markdown()) {
+      expect(squash(read(path)), path).not.toMatch(/\bor (?:from )?(?:the variable )?`?SELLER_KEY`?(?![_A-Z])/);
+    }
+    const t14 = read('docs/THREAT_MODEL.md')
+      .split('\n')
+      .find((line) => line.startsWith('| T14 |'));
+    expect(t14).toMatch(/a key file only \(7 Dec 2026\)/);
+    expect(t14).not.toMatch(/or from an environment variable/);
+  });
+
+  it("the seller agent's data folder is .seller/ at the repository root, as decided", () => {
+    expect(squash(read('apps/seller-agent/README.md'))).toMatch(
+      /`SELLER_STATE_DIR`: defaults to `\.seller` at the repository root \(decided on 7 Dec 2026\)/,
+    );
+  });
+
+  it('docs/DEMO.md records the tunnel check of 7 Dec 2026, and keeps the live check before recording', () => {
+    const demo = squash(read('docs/DEMO.md'));
+    expect(demo).toMatch(/\*\*Tunnel check \(7 Dec 2026\):\*\*/);
+    expect(demo).toMatch(/`cloudflared` adds no `X-Forwarded-For` entry of its own/);
+    expect(demo).toContain('60656a9');
+    expect(demo).toMatch(/rehearsed/i);
+    expect(demo).toMatch(/Check before recording/);
+  });
+
+  it('form.md: the disclosure wording is a draft for Patrick to review, and Chief submits the form', () => {
+    expect(squash(form)).toMatch(
+      /Patrick reviews the wording, and Chief submits the official Submission Form \(decided on 7 Dec 2026\)/,
+    );
+    const limits = squash(form.split(/^## Limits and disclosures$/m)[1]?.split(/^## /m)[0] ?? '').trim();
+    expect(limits).toMatch(/^\*\*Draft wording, for Patrick to review\.\*\*/);
+    const sellerKey = limits.split("**The seller agent's key:**")[1]?.split(' - **')[0] ?? '';
+    for (const condition of [
+      'key file',
+      'Base Sepolia testnet only',
+      'chmod 600',
+      'gitignored',
+      'never committed or logged',
+    ]) {
+      expect(sellerKey, condition).toContain(condition);
+    }
+    expect(read('docs/submission/README.md')).toContain(
+      '| [`form.md`](form.md) | Draft answers for the official Submission Form | Patrick reviews the wording; Chief submits |',
+    );
+    for (const path of markdown()) {
+      expect(read(path), path).not.toMatch(/Patrick (?:records, posts and )?submits/);
+    }
+  });
+
+  it('form.md answers a token question with "No token." and nothing more, and only if the form asks one', () => {
+    expect(form.split('\n').filter((line) => line === TOKEN_ANSWER)).toHaveLength(1);
+    for (const path of drafts) {
+      const others = read(path)
+        .split('\n')
+        .filter((line) => /\bno tokens?\b/i.test(line) && line !== TOKEN_ANSWER);
+      expect(others, path).toEqual([]);
+    }
+    // The answer passes the token check, which still catches the old disclosure.
+    expect(TOKEN_MENTIONS.some((m) => m.test(TOKEN_ANSWER))).toBe(false);
+  });
+
+  it('docs/PLAN.md records the decisions of 7 Dec 2026', () => {
+    const decided = squash(
+      read('docs/PLAN.md')
+        .split('**Decided on 7 Dec 2026 by Patrick:**')[1]
+        ?.split(/\n\*\*/)[0] ?? '',
+    );
+    for (const item of ['a key file only', '`.seller/`', 'tunnel check', 'Chief submits', '"No token."']) {
+      expect(decided, item).toContain(item);
+    }
   });
 });

@@ -1,10 +1,10 @@
-// The seller key for the agent's live mode (decided 6 Dec 2026): read from a file outside the repository or from an
-// environment variable, and from nowhere else. Every key in these tests is generated when the test runs and thrown
-// away with it: no key is written in this repository.
+// The seller key for the agent's live mode (decided 6 Dec 2026): a key file only (decided 7 Dec 2026), outside the
+// repository and readable by its owner only, and from nowhere else; the variable SELLER_KEY is refused. Every key in
+// these tests is generated when the test runs and thrown away with it: no key is written in this repository.
 import { readFileSync } from 'node:fs';
 import { inspect } from 'node:util';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type KeyIo, loadSellerKey } from '../src/sellerKey.ts';
 
 const KEY = generatePrivateKey();
@@ -47,17 +47,35 @@ describe('loadSellerKey: the key', () => {
     ['without 0x', KEY_HEX],
     ['in upper case', `0x${KEY_HEX.toUpperCase()}`],
     ['with spaces and a line break around it', `  ${KEY}\n`],
-  ])('reads it from the environment variable SELLER_KEY (%s)', (_name, value) => {
-    expect(loadSellerKey({ SELLER_KEY: value }, io())?.address).toBe(ADDRESS);
+  ])('reads it from the key file that SELLER_KEY_FILE names (%s)', (_name, value) => {
+    expect(loadSellerKey({ SELLER_KEY_FILE: KEY_FILE }, io({ [KEY_FILE]: value }))?.address).toBe(ADDRESS);
   });
 
   it('reads it from the file that SELLER_KEY_FILE names', () => {
     expect(loadSellerKey({ SELLER_KEY_FILE: KEY_FILE }, io({ [KEY_FILE]: `${KEY_HEX}\n` }))?.address).toBe(ADDRESS);
   });
 
-  it('refuses a key given both ways at once', () => {
-    const error = refusal({ SELLER_KEY: KEY, SELLER_KEY_FILE: KEY_FILE }, io({ [KEY_FILE]: KEY }));
-    expect(error.message).toMatch(/not both/);
+  it.each([
+    ['a valid key', KEY],
+    ['a valid key without 0x', KEY_HEX],
+    ['a valid key in upper case', `0x${KEY_HEX.toUpperCase()}`],
+    ['a malformed key', KEY.slice(0, -1)],
+  ])(
+    'refuses the variable SELLER_KEY (%s): the key comes from a key file only, and the value is not repeated',
+    (_name, value) => {
+      const error = refusal({ SELLER_KEY: value });
+      expect(error.message).toMatch(/^SELLER_KEY is not read: the seller key comes from a key file only/);
+      expect(error.message).toMatch(/SELLER_KEY_FILE/);
+      expect(error.message.toLowerCase()).not.toContain(KEY_HEX.slice(0, 12).toLowerCase());
+      expect(error.cause).toBeUndefined();
+    },
+  );
+
+  it('refuses SELLER_KEY next to a key file too, before the file is read', () => {
+    const keyIo = io({ [KEY_FILE]: KEY });
+    const readText = vi.spyOn(keyIo, 'readText');
+    expect(refusal({ SELLER_KEY: KEY, SELLER_KEY_FILE: KEY_FILE }, keyIo).message).toMatch(/^SELLER_KEY is not read/);
+    expect(readText).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -72,12 +90,12 @@ describe('loadSellerKey: the key', () => {
     // What must not come back in the message: the start of what was given (or of the real key, for short values).
     const given = value.trim().replace(/^0x/, '');
     const needle = given.length >= 12 ? given.slice(0, 12) : KEY_HEX.slice(0, 12);
-    for (const error of [
-      refusal({ SELLER_KEY: value }),
-      refusal({ SELLER_KEY_FILE: KEY_FILE }, io({ [KEY_FILE]: value })),
-    ]) {
+    const inFile = refusal({ SELLER_KEY_FILE: KEY_FILE }, io({ [KEY_FILE]: value }));
+    const inVariable = refusal({ SELLER_KEY: value });
+    expect(inFile.message).toMatch(/64 hex digits|not a valid/);
+    expect(inVariable.message).toMatch(/^SELLER_KEY is not read/);
+    for (const error of [inFile, inVariable]) {
       expect(error.message).toMatch(/SELLER_KEY/);
-      expect(error.message).toMatch(/64 hex digits|not a valid/);
       expect(error.message).not.toContain(needle);
       expect(error.message).not.toContain(KEY_HEX.slice(0, 12));
       expect(error.cause).toBeUndefined();
@@ -89,7 +107,7 @@ describe('loadSellerKey: the key', () => {
   });
 
   it('keeps the key inside the account: nothing that could be printed holds it', () => {
-    const account = loadSellerKey({ SELLER_KEY: KEY }, io());
+    const account = loadSellerKey({ SELLER_KEY_FILE: KEY_FILE }, io({ [KEY_FILE]: KEY }));
     expect(inspect(account, { depth: 10, showHidden: true })).not.toContain(KEY_HEX);
     expect(JSON.stringify(account)).not.toContain(KEY_HEX);
   });
