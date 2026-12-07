@@ -175,7 +175,9 @@ The tests use answers of these sources recorded on 7 Dec 2026 (`test/fixtures/re
   - A variable set in the shell wins over it.
   - Paths are relative to the repository root.
   - It is read as plain `NAME=value` lines: nothing in it is expanded or run, and a name that holds a key is refused.
-- **The R2 reference data is on:** the demo needs `REFERENCE_TOKENS`. It is set in `demo.env` after the deploy, together with the deployment file (`docs/DEPLOY.md` step 6).
+- **The R2 reference data is on.** `demo.env` names the token shown beside the mock feed (chosen on 7 Dec 2026), and the demo pairs it with the deployment's first mock feed, the one its calls settle on.
+  - A full `<mock feed>=<token>` list in `REFERENCE_TOKENS` works too. The server's own rules for `REFERENCE_TOKENS` do not change.
+  - After the deploy, the deployment file is all the demo needs (`docs/DEPLOY.md` step 6).
 - **Every missing setting at once.** Before anything starts, it checks:
   - `GEO_SOURCE`, stated, with no default, and its file or header;
   - the deployment file;

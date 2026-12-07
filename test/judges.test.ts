@@ -10,6 +10,11 @@ const squash = (text: string) => text.replace(/\s+/g, ' ');
 const README = read('README.md');
 /** The section, up to the next heading of the same level. */
 const SECTION = README.split(/^## For judges$/m)[1]?.split(/^## /m)[0] ?? '';
+/** The section's paragraphs in order, code blocks left out, each on one line. */
+const PARAGRAPHS = SECTION.replace(/```[\s\S]*?```/g, '')
+  .split(/\n\s*\n/)
+  .map((p) => squash(p).trim())
+  .filter((p) => p !== '');
 
 describe('the README section for judges', () => {
   it('is there, before the details: right after the status, ahead of "How it works"', () => {
@@ -32,6 +37,29 @@ describe('the README section for judges', () => {
     expect(text).toMatch(/Base mainnet/);
     expect(text).toContain('Not available to US persons.');
     expect(text).toContain('refund rule enforced by the escrow contract on testnet');
+  });
+
+  it('leads with the demo video, because a browser on the same machine gets 451 (decided on 7 Dec 2026)', () => {
+    const [video = ''] = PARAGRAPHS;
+    expect(video).toMatch(/^\*\*Start with the demo video\.\*\*/);
+    expect(video).toMatch(/same machine gets `451`/);
+    // The Loom link once Patrick has recorded the video; until then, the section says the link comes.
+    expect(video).toMatch(/<https:\/\/\S+>|once the video is recorded/);
+  });
+
+  it('names the tunnel second, before how to run the demo', () => {
+    const [, tunnel = ''] = PARAGRAPHS;
+    expect(tunnel).toMatch(/^\*\*Or open it through a tunnel\.\*\*/);
+    expect(tunnel).toContain('`TRUST_PROXY=1`');
+    expect(tunnel).toContain('`cloudflared tunnel --url http://127.0.0.1:8402`');
+    expect(tunnel).toContain('`docs/DEMO.md` step 3');
+    const text = squash(SECTION);
+    expect(text.indexOf('**Or open it through a tunnel.**')).toBeLessThan(text.indexOf('**How to run it.**'));
+  });
+
+  it('says "test money", not "test USDC" (decided on 7 Dec 2026)', () => {
+    expect(squash(SECTION)).toContain('test money');
+    expect(SECTION).not.toMatch(/test USDC/i);
   });
 
   it('is honest about what a judge will see: the gate on the same machine, and what needs the deploy', () => {

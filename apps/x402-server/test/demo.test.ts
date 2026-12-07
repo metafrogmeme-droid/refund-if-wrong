@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DISCLAIMER } from '@riw/core';
+import { getAddress } from 'viem';
 import { describe, expect, it } from 'vitest';
 import type { ServerConfig } from '../src/config.ts';
 import { DEMO_SETTINGS_FILE, type DemoDeps, parseSettings, runDemo } from '../src/demo.ts';
@@ -16,6 +17,11 @@ const ROOT = '/repo';
 const A = (n: number) => `0x${n.toString(16).padStart(40, '0')}`;
 const FEED = A(7);
 const TOKEN = TSLA.token.toLowerCase();
+/**
+ * The token the committed demo.env names (decided on 7 Dec 2026): the most liquid tokenized stock on Base with a NAV
+ * feed, shown beside the deployment's first mock feed. That day's draft PR says how it was chosen.
+ */
+const CHOSEN = '0xb20000000000000000000078ee7ce2fE4908108C';
 
 /** A Base Sepolia deployment with synthetic addresses: nothing is deployed. */
 const deployment = (chainId = 84532) =>
@@ -139,6 +145,11 @@ describe('the settings file (apps/x402-server/demo.env)', () => {
     expect(COMMITTED).not.toMatch(/[\w.%+-]+@[\w-]+\.[a-z]{2,}/i);
   });
 
+  it('as committed: names the reference token alone, a checksummed address, for the demo to pair with the mock feed', () => {
+    expect(parseSettings(COMMITTED).REFERENCE_TOKENS).toBe(CHOSEN);
+    expect(getAddress(CHOSEN)).toBe(CHOSEN);
+  });
+
   it('as committed: states no country source, which whoever runs the demo states (no default, no bypass)', () => {
     const settings = parseSettings(COMMITTED);
     expect(settings.GEO_SOURCE).toBe('');
@@ -160,6 +171,17 @@ describe('runDemo: every missing setting at once, and nothing started', () => {
     expect(err).toContain(
       `- DEPLOYMENT_FILE: no file at ${AT.deployment}. The Base Sepolia deployment is recorded there after the deploy (docs/DEPLOY.md step 6).`,
     );
+    expect(started).toEqual([]);
+  });
+
+  it('on a fresh clone as committed: the reference token is named, so only the country source and the deployment are missing', async () => {
+    const { deps, io, err, started } = fakes({ [AT.settings]: COMMITTED, [AT.shell]: '', [AT.script]: '' });
+    expect(await runDemo({}, io, deps)).toEqual({ code: 1 });
+    expect(err).toEqual([
+      'demo: nothing was started. Set these first (README.md, "For judges"):',
+      "- GEO_SOURCE: not set. State where a visitor's country comes from: ip-database (with GEO_DB_PATH) or edge-header (with GEO_EDGE_HEADER). It has no default.",
+      `- DEPLOYMENT_FILE: no file at ${AT.deployment}. The Base Sepolia deployment is recorded there after the deploy (docs/DEPLOY.md step 6).`,
+    ]);
     expect(started).toEqual([]);
   });
 
@@ -318,6 +340,37 @@ describe('runDemo: starting', () => {
       'seller agent: not started. It is a dry run by default; its live mode (Base Sepolia only) is off unless --live is given.',
     ]);
     expect(out.join('\n')).not.toMatch(/\bsafe\b|scam/i);
+  });
+
+  it('once the deployment is recorded, the committed settings start it, the named token paired with the mock feed', async () => {
+    const { deps, io, err, started } = fakes({ ...READY, [AT.settings]: COMMITTED });
+    expect((await runDemo({ GEO_SOURCE: 'edge-header', GEO_EDGE_HEADER: 'cf-ipcountry' }, io, deps)).code).toBe(0);
+    expect(err).toEqual([]);
+    expect(started[0]?.reference?.tokens).toEqual([{ feed: FEED, token: CHOSEN.toLowerCase() }]);
+  });
+
+  it.each([TOKEN, ` ${TOKEN} `, CHOSEN])(
+    "pairs a token named alone (%j) with the deployment's first mock feed, the one its calls settle on",
+    async (alone) => {
+      const twoFeeds = JSON.stringify({
+        ...(JSON.parse(deployment()) as Record<string, unknown>),
+        feeds: [
+          { address: FEED, label: 'STOCK-A / USD' },
+          { address: A(8), label: 'STOCK-B / USD' },
+        ],
+      });
+      const { deps, io, err, started } = fakes({ ...READY, [AT.deployment]: twoFeeds });
+      expect((await runDemo({ ...GOOD, REFERENCE_TOKENS: alone }, io, deps)).code).toBe(0);
+      expect(err).toEqual([]);
+      expect(started[0]?.reference?.tokens).toEqual([{ feed: FEED, token: alone.trim().toLowerCase() }]);
+    },
+  );
+
+  it('a token named alone, with a deployment file that is not valid: the deployment file is what is named', async () => {
+    const { deps, io, err, started } = fakes({ ...READY, [AT.deployment]: '{ "chainId": 84532 }' });
+    expect(await runDemo({ ...GOOD, REFERENCE_TOKENS: TOKEN }, io, deps)).toEqual({ code: 1 });
+    expect(err).toEqual(['demo: deployment: deployBlock must be a decimal string. Nothing was started.']);
+    expect(started).toEqual([]);
   });
 
   it('a setting in the environment wins over the file, and relative paths start at the repository root', async () => {

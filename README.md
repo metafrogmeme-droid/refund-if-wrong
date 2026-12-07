@@ -10,6 +10,10 @@ A stock agent sells sealed tokenized-stock calls per call in test USDC over x402
 
 ## For judges
 
+**Start with the demo video.** The link is added here once the video is recorded. It shows each step of a call, from the page to its settlement. If you run the demo yourself, a browser on the same machine gets `451`: the country gate cannot tell where a local address is, so it turns it away, and nothing switches that off.
+
+**Or open it through a tunnel.** Start the demo as below with `TRUST_PROXY=1` added, run `cloudflared tunnel --url http://127.0.0.1:8402`, and open the address it prints. The gate then sees your own country (`docs/DEMO.md` step 3). Stop the tunnel with Ctrl+C when you are done.
+
 **What it is.** A demo of paid calls that stay sealed until a set time. A buyer pays with test money on Base Sepolia, a test network, and the payment waits in a contract. If the call turns out wrong, the buyer gets the money back: refund rule enforced by the escrow contract on testnet. Nothing here trades. Not available to US persons.
 
 **How to run it.** You need Node 22.12 or later and pnpm 10. From a fresh clone:
@@ -25,8 +29,7 @@ GEO_SOURCE=ip-database GEO_DB_PATH=/path/to/dbip-country-lite.csv pnpm demo
 - `pnpm demo` builds the page, checks the settings and starts the server on `http://127.0.0.1:8402`. If a setting is missing, it names each one and starts nothing.
 - It runs on Base Sepolia only. It holds no key, so it signs nothing and sends nothing.
 - `GEO_DB_PATH` is the free DB-IP country file (<https://db-ip.com/db/download/ip-to-country-lite>), which you download yourself.
-- It needs the deployment file, `deployments/base-sepolia.json`, and the reference data setting in `apps/x402-server/demo.env`. Both are added after the deploy. Until they are in the repository, the command says so and starts nothing.
-- A browser on the same machine gets `451`: the server cannot tell where a local address is, so it turns it away, and nothing switches that off. To see the page, reach the server through a public address (`docs/DEMO.md` step 3), or watch the video.
+- It needs the deployment file, `deployments/base-sepolia.json`, which is added after the deploy. Until it is in the repository, the command says so and starts nothing.
 - With no network, it still starts. The parts that need the network say they are unavailable.
 - To see the whole flow in tests: `pnpm test` (no network needed), and `pnpm test:anvil` on a local test chain (needs Foundry).
 
