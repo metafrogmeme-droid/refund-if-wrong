@@ -38,10 +38,20 @@ export interface ServerWallets {
 export interface ServerOptions {
   fetch?: Fetch;
   now?: () => number;
+  /** How long each request to a source may take (default SOURCE_TIMEOUT_MS). Tests set a short one. */
+  timeoutMs?: number;
 }
 
 /** Quote seconds: a quote and the buyer's authorization stay valid this long. */
 export const QUOTE_TTL = 300n;
+
+/**
+ * R3: each request to a source gives up after this long: the Base Sepolia RPC (asked once more, then 502), the
+ * Tokenized Stocks API and the Base mainnet RPC (the reference data then falls back to its cache).
+ */
+export const SOURCE_TIMEOUT_MS = 5_000;
+/** One more try for a Base Sepolia RPC request that failed or timed out; then the route answers 502. */
+const RPC_RETRIES = 1;
 
 /** A QuoteSigner backed by a viem wallet client (in tests: an anvil dev account; anvil signs, no key involved). */
 export function quoteSignerFromWallet(
@@ -90,7 +100,9 @@ export async function startServer(
 
   const chain: Chain = config.deployment.chainId === LOCAL_CHAIN_ID ? foundry : baseSepolia;
   const escrow = config.deployment.escrow;
-  const publicClient = createPublicClient({ chain, transport: http(config.rpcUrl) });
+  const timeoutMs = options.timeoutMs ?? SOURCE_TIMEOUT_MS;
+  const transport = http(config.rpcUrl, { timeout: timeoutMs, retryCount: RPC_RETRIES });
+  const publicClient = createPublicClient({ chain, transport });
   const adapter = createBaseAdapter({
     publicClient,
     escrow,
@@ -127,6 +139,7 @@ export async function startServer(
           rpcUrl: settings.rpcUrl,
           fetch: options.fetch ?? fetch,
           now: options.now ?? Date.now,
+          timeoutMs,
         });
 
   const app = createApp({
@@ -138,11 +151,21 @@ export async function startServer(
     ...(reference === undefined ? {} : { reference }),
   });
 
-  const server = await new Promise<ReturnType<typeof serve>>((resolve) => {
+  const server = await new Promise<ReturnType<typeof serve>>((resolve, reject) => {
+    // A port that is taken is one clear line for the operator, not an unhandled error that stops the process.
+    const refuse = (error: NodeJS.ErrnoException) => {
+      reject(
+        error.code === 'EADDRINUSE'
+          ? new Error(`${config.host}:${config.port} is in use: stop the other server or set PORT`)
+          : error,
+      );
+    };
     // noticeGuard: no answer of the app leaves this server without the no-US notice and the disclaimer.
     const s = serve({ fetch: noticeGuard(app.fetch), hostname: config.host, port: config.port }, () => {
+      s.off('error', refuse);
       resolve(s);
     });
+    s.once('error', refuse);
   });
   const { port } = server.address() as AddressInfo;
   return {

@@ -17,7 +17,8 @@
     "test:coverage": "vitest run --coverage",
     "vectors": "node packages/core/test/gen-vectors.ts",
     "test:anvil": "vitest run --config vitest.anvil.config.ts --coverage",
-    "build:web": "pnpm --filter @riw/web build"
+    "build:web": "pnpm --filter @riw/web build",
+    "demo": "pnpm build:web && node --experimental-strip-types apps/x402-server/src/main.ts demo"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

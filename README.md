@@ -4,9 +4,44 @@ A stock agent sells sealed tokenized-stock calls per call in test USDC over x402
 
 > Hackathon demo on Base Sepolia with test USDC only. Calls are demo outputs, not investment advice or a recommendation to trade. Not available to US persons. Unaudited.
 
-**Status:** M1 to M7 are merged: the core, the escrow contract, price settlement against a clearly labelled mock feed, the Base Sepolia adapter with its deploy script and runbook, the x402 server, the seller agent stub (dry run by default), and the buyer page with its docs. R1 (6 Dec 2026) makes the entry ready to submit: the x402 server's demo signing key, the stated country source and the no-US notice check. R2 (7 Dec 2026) shows reference data from Base mainnet beside each call, read-only. **Nothing is deployed.** A deploy is run by Patrick with `docs/DEPLOY.md`, starting with step 0 (a read-only USDC check) and a dry run.
+**Status:** M1 to M7 are merged: the core, the escrow contract, price settlement against a clearly labelled mock feed, the Base Sepolia adapter with its deploy script and runbook, the x402 server, the seller agent stub (dry run by default), and the buyer page with its docs. R1 (6 Dec 2026) makes the entry ready to submit: the x402 server's demo signing key, the stated country source and the no-US notice check. R2 (7 Dec 2026) shows reference data from Base mainnet beside each call, read-only. R3 (7 Dec 2026) adds `pnpm demo`, one command for judges (below). **Nothing is deployed.** A deploy is run by Patrick with `docs/DEPLOY.md`, starting with step 0 (a read-only USDC check) and a dry run.
 
 **Deadline:** the Quest's Submission Form has to be received by 23:59 UTC on Sat 12 Dec 2026 (00:59 CET on Sun 13 Dec). Nothing is posted or submitted without Patrick's yes.
+
+## For judges
+
+**What it is.** A demo of paid calls that stay sealed until a set time. A buyer pays with test money on Base Sepolia, a test network, and the payment waits in a contract. If the call turns out wrong, the buyer gets the money back: refund rule enforced by the escrow contract on testnet. Nothing here trades. Not available to US persons.
+
+**How to run it.** You need Node 22.12 or later and pnpm 10. From a fresh clone:
+
+```bash
+pnpm install --frozen-lockfile
+```
+
+```bash
+GEO_SOURCE=ip-database GEO_DB_PATH=/path/to/dbip-country-lite.csv pnpm demo
+```
+
+- `pnpm demo` builds the page, checks the settings and starts the server on `http://127.0.0.1:8402`. If a setting is missing, it names each one and starts nothing.
+- It runs on Base Sepolia only. It holds no key, so it signs nothing and sends nothing.
+- `GEO_DB_PATH` is the free DB-IP country file (<https://db-ip.com/db/download/ip-to-country-lite>), which you download yourself.
+- It needs the deployment file, `deployments/base-sepolia.json`, and the reference data setting in `apps/x402-server/demo.env`. Both are added after the deploy. Until they are in the repository, the command says so and starts nothing.
+- A browser on the same machine gets `451`: the server cannot tell where a local address is, so it turns it away, and nothing switches that off. To see the page, reach the server through a public address (`docs/DEMO.md` step 3), or watch the video.
+- With no network, it still starts. The parts that need the network say they are unavailable.
+- To see the whole flow in tests: `pnpm test` (no network needed), and `pnpm test:anvil` on a local test chain (needs Foundry).
+
+**What is mock and what is real.**
+
+| Part | Mock or real |
+|---|---|
+| Settlement | Mock: a call settles on a MOCK FEED with synthetic values, on Base Sepolia. |
+| Payments | Test money on Base Sepolia only. No real funds, and no mainnet transactions. |
+| The calls | Demo outputs from a coin flip. Not advice. |
+| Call status | Real, read-only: read from the contract on Base Sepolia. |
+| Reference data beside each call | Real, read-only: a stock's name and details from Coinbase's public API, and its latest NAV value read on Base mainnet. Calls never settle on it, and nothing is signed or sent. |
+| Seller agent | A dry run by default: it shows each step and sends nothing. Its live mode (Base Sepolia only) is off by default. |
+
+Not affiliated with or endorsed by Base or Coinbase.
 
 ## How it works
 

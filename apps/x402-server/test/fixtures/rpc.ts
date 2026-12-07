@@ -71,3 +71,38 @@ export async function fakeRpc(chainId: number, escrow: { quoteSigner: Hex; usdc:
       }),
   };
 }
+
+/**
+ * An RPC endpoint that is up but never answers (R3): it takes each request, records its method and keeps the
+ * connection open, the way an overloaded endpoint does. Only the caller's timeout ends a request to it.
+ */
+export async function silentRpc(): Promise<FakeRpc> {
+  const methods: string[] = [];
+  const server: Server = createServer((req) => {
+    let body = '';
+    req.on('data', (chunk: Buffer) => {
+      body += chunk.toString('utf8');
+    });
+    req.on('end', () => {
+      const request = JSON.parse(body) as RpcRequest | RpcRequest[];
+      for (const r of Array.isArray(request) ? request : [request]) methods.push(r.method);
+    });
+  });
+  await new Promise<void>((resolve) => {
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const { port } = server.address() as AddressInfo;
+  return {
+    url: `http://127.0.0.1:${port}`,
+    methods,
+    close: () =>
+      new Promise<void>((resolve, reject) => {
+        // The requests it never answered would keep it open.
+        server.closeAllConnections();
+        server.close((error) => {
+          if (error) reject(error);
+          else resolve();
+        });
+      }),
+  };
+}

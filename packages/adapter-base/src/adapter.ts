@@ -144,17 +144,21 @@ export function createBaseAdapter<chain extends Chain>(options: BaseAdapterOptio
   }
   const chainId: ChainRef = caip2(chainIdNumber);
 
+  // A check that passed is kept. One that failed is not: the endpoint is asked again next time, so an RPC that was down
+  // or timed out for one request does not refuse every later one.
   let chainCheck: Promise<void> | undefined;
   function verifyChain(): Promise<void> {
     chainCheck ??= (async () => {
       const reads = [publicClient.getChainId(), ...(walletClient ? [walletClient.getChainId()] : [])];
       for (const id of await Promise.all(reads)) {
         if (id !== chainIdNumber) {
-          chainCheck = undefined;
           throw new AdapterError('chain', `the RPC endpoint serves chain ${id}, expected ${chainIdNumber}`);
         }
       }
-    })();
+    })().catch((error: unknown) => {
+      chainCheck = undefined;
+      throw error;
+    });
     return chainCheck;
   }
 
