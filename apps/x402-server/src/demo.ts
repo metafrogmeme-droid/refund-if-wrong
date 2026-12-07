@@ -15,6 +15,7 @@ const KEY_SETTINGS = ['DEMO_SIGNING_KEY_FILE', 'DEMO_SIGNING_KEY'] as const;
 /** Settings that name a file or a directory. Relative ones start at the repository root. */
 const PATHS = ['DEPLOYMENT_FILE', 'GEO_DB_PATH', 'WEB_DIR'] as const;
 const SETTING = /^([A-Z][A-Z0-9_]*)=(.*)$/;
+const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 
 export interface DemoIo {
   out(line: string): void;
@@ -79,6 +80,24 @@ function mockFeeds(path: string | undefined, deps: DemoDeps): string {
     return ` The deployment's mock feeds: ${feeds.map((f) => `${f.address} (${f.label})`).join(', ')}.`;
   } catch {
     return '';
+  }
+}
+
+/**
+ * REFERENCE_TOKENS may name the token alone, as the committed demo.env does (decided on 7 Dec 2026): the demo pairs it
+ * with the deployment's first mock feed, the one its calls settle on. A <mock feed>=<token> list is used as it is, and
+ * the server's own rules for REFERENCE_TOKENS do not change.
+ */
+function pairWithMockFeed(s: Settings, deps: DemoDeps): Settings {
+  const token = given(s.REFERENCE_TOKENS)?.trim();
+  const path = given(s.DEPLOYMENT_FILE);
+  if (token === undefined || path === undefined || !ADDRESS.test(token)) return s;
+  try {
+    // parseDeployment lists 1 to 8 feeds, so there is a first one.
+    const [first] = parseDeployment(deps.readText(path)).feeds;
+    return first === undefined ? s : { ...s, REFERENCE_TOKENS: `${first.address}=${token}` };
+  } catch {
+    return s; // loadConfig then names what is wrong with the deployment file
   }
 }
 
@@ -179,7 +198,7 @@ export async function runDemo(env: Settings, io: DemoIo, deps: DemoDeps): Promis
 
   let config: ServerConfig;
   try {
-    config = loadConfig(settings, (path) => deps.readText(path));
+    config = loadConfig(pairWithMockFeed(settings, deps), (path) => deps.readText(path));
   } catch (error) {
     return fail(io, error);
   }
