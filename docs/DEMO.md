@@ -26,10 +26,17 @@ Each step needs a decision or an action by Patrick:
 
    The seller agent's `--live` is still parked: how the seller key is held was not part of this decision. Scenes 8 to 10 of the script (the seal, the reveal and the settlement) need it. Until then, the script's mixed cut shows those three steps on a local test chain, and says so.
 3. **The recording host's country source (decided on 6 Dec 2026).** The host that serves the page states where the geo gate gets a visitor's country from, in `GEO_SOURCE`. Nothing is inferred from other settings, and nothing is the default:
-   - `GEO_SOURCE=ip-database` with `GEO_DB_PATH`: the DB-IP Lite country file, looked up by the visitor's address. This is the source for the recording, unless the host sits behind an edge.
+   - `GEO_SOURCE=ip-database` with `GEO_DB_PATH`: the DB-IP Lite country file, looked up by the visitor's address. This is the source for the recording.
    - `GEO_SOURCE=edge-header` with `GEO_EDGE_HEADER`: only behind Cloudflare or Vercel, which set the country header.
 
-   There is no bypass and no third value. Unknown locations, loopback included, still get `451`: a browser on the recording machine itself is turned away, which is scene 3. Scenes 4 to 7 need a browser that the stated source can place in an allowed country, so it has to reach the host over a public address, or through the edge. The server prints the stated source when it starts.
+   There is no bypass and no third value. Unknown locations, loopback included, still get `451`: a browser on the recording machine itself is turned away, which is scene 3. The server prints the stated source when it starts.
+
+   **The recording setup (decided on 6 Dec 2026): a public tunnel to a server on the recording machine.** Scenes 4 to 7 need a browser that the stated source can place in an allowed country, so the page has to be reached over a public address. A Cloudflare Quick Tunnel gives one with no account, no domain and no fee, and nothing is deployed:
+   - **The server** runs on the recording machine with `GEO_SOURCE=ip-database`, `GEO_DB_PATH`, `TRUST_PROXY=1` (the tunnel is the one proxy in front of it) and `HOST=127.0.0.1` (the default), so it can be reached only from that machine and through the tunnel. `apps/x402-server/.env.example` lists the settings.
+   - **The tunnel:** `cloudflared tunnel --url http://127.0.0.1:8402` prints a temporary public address, `https://<random words>.trycloudflare.com`. Cloudflare adds the visitor's address to `X-Forwarded-For`, and with `TRUST_PROXY=1` the server looks up the address Cloudflare saw. Entries a client writes itself further left are ignored.
+   - **Check before recording:** the tunnel's address, opened in the browser that records, shows the page with its notices (scene 4), and `http://127.0.0.1:8402` on the recording machine answers `451` (scene 3). If the tunnel's address answers `451` as well, do not record, and do not loosen any setting to get past the gate: check `GEO_DB_PATH`, `TRUST_PROXY=1` and the browser's real location (no VPN).
+   - **While it runs,** anyone with the address reaches the server, behind the same gate. Keep the address out of the post and the form, use the pause file between takes, and stop the tunnel (Ctrl+C) right after recording. A Quick Tunnel is meant for testing: it can drop at any time, and its address changes each time it starts.
+   - **Not a deployed preview:** that would be a deploy on a hosting service, which Patrick would have to run. The tunnel needs neither.
 4. **The seller's opening store** is backed up as in `docs/DEPLOY.md` step 8.
 5. **Timing.** The default horizon is 30 minutes, with reveal and settlement after it. Either record across that wait, or seal a call ahead of the recording and show its later steps.
 

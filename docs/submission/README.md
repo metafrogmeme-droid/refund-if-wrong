@@ -23,7 +23,7 @@ Sources: the [Quest Page](https://www.base.org/stocksmaxxing) and the [Official 
   A Submission is complete only when the form is received.
 - **Deadline:** the form has to be received by 23:59 UTC on Sat 12 Dec 2026 (00:59 CET on Sun 13 Dec). The Quest Period is 5 Nov to 12 Dec 2026, and the rules count in UTC. The team's own target was 5 Dec until 6 Dec 2026; since R1 the plan runs to the Quest's deadline, 12 Dec, with no slack behind it (open question 16 in `docs/PLAN.md`).
 - **Track:** Agentic Stock Finance: "Build agents that research, earn or trade around tokenized stocks in novel ways."
-- **Entry path:** "Build Something New", one of the two under "Who Can Enter" on the Quest Page. It is an entry path, not a track. `form.md` gives the reading, and what Patrick confirms.
+- **Entry path:** "Build Something New", under "Who Can Enter" on the Quest Page. It is an entry path, not a track. `form.md` has the wording, approved on 6 Dec 2026.
 - **Testnet:** Base testnet submissions are allowed and "will not be judged less favorably" (rules section 5).
 - **Registration** ("Apply Now") is not needed to submit, and nothing has been registered.
 - **The Submission Form is not linked yet.** On 6 Dec 2026 the Quest Page still links only "Apply Now", so the form's questions are unknown. `form.md` answers what the rules name; the rest waits for the real form.
@@ -50,7 +50,7 @@ From `CLAUDE_BRIEF.md` section 10, with today's status:
 - [ ] **Post** on X from `x-post.md`: Version A, the standard post with the Loom link, tagging @buildonbase (decided on 26 Nov 2026).
 - [ ] **Submit** the form from `form.md`, with the X post's link and the track, so that it is received by 23:59 UTC on Sat 12 Dec 2026 (00:59 CET on Sun 13 Dec).
 - [ ] **Repo link:** the repo is private; linking it means making it public, which needs Patrick's yes (brief section 10).
-- [ ] **Eligibility:** 18+, not OFAC-sanctioned; Patrick confirms the Team Representative, the entry path (Build Something New) and the $RCLAW statement in `form.md`.
+- [ ] **Eligibility:** 18+, not OFAC-sanctioned; Patrick confirms the Team Representative. The entry path is Build Something New, with the wording in `form.md` (approved on 6 Dec 2026).
 - [ ] **The disclaimer** is in the post, the video, the repo and the UI. Repo and UI: done, and checked by `test/claims.test.ts`.
 - [ ] **Patrick reads the Official Rules,** in particular the licence (section 11) and the arbitration agreement (section 15 and Appendix 1). The brief's "sections 10 and 15" predates the current numbering: section 10 is now Prizes.
 

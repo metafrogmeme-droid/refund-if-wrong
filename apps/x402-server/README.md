@@ -49,7 +49,7 @@ The database is not in the repo.
 
 The parser is strict. Any malformed, unsorted or overlapping line stops the server from starting, with its line number. `.gitignore` keeps `dbip-*.csv` files out of git.
 
-**Local use:** loopback and private addresses are not in the database, so a browser on the same machine or the same local network gets `451`. That is deliberate, and there is no bypass switch. To get past the gate, a browser has to reach the server over a public address (`ip-database`) or through the edge (`edge-header`).
+**Local use:** loopback and private addresses are not in the database, so a browser on the same machine or the same local network gets `451`. That is deliberate, and there is no bypass switch. To get past the gate, a browser has to reach the server over a public address (`ip-database`) or through the edge (`edge-header`). For the demo recording, `docs/DEMO.md` step 3 puts a public tunnel in front of a server on `127.0.0.1`, with `TRUST_PROXY=1`, so the gate still decides on the visitor's own address.
 
 ## The no-US notice check (page and API)
 
@@ -149,6 +149,8 @@ Before reveal it carries nothing that could give the call away (threat model T7)
 ## Running it
 
 Environment variables only. The one that can hold a key is `DEMO_SIGNING_KEY`; prefer `DEMO_SIGNING_KEY_FILE`, which holds a path.
+
+`apps/x402-server/.env.example` lists them all, with no values and no key. Copy it to `apps/x402-server/.env` (gitignored), fill it in, and load it from the repository root with `set -a; . apps/x402-server/.env; set +a`.
 
 | Variable | Default | |
 |---|---|---|

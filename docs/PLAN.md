@@ -379,6 +379,10 @@ always covers open deposits plus credited balances.
 4. **Geo-block:**
    - Is a local DB-IP Lite country database (no key) plus fail-closed for unknown countries acceptable?
    - Where does the demo run: locally for the Loom only, or hosted by Patrick (a deploy he runs, on a free tier)?
+
+   **Decided on 6 Dec 2026:** `GEO_SOURCE` is required, with no default (`apps/x402-server/.env.example`), and the
+   recording uses the DB-IP Lite database, failing closed. The video is recorded on Patrick's own machine, reached
+   through a Cloudflare Quick Tunnel (`docs/DEMO.md` step 3), so nothing is hosted or deployed for it.
 5. **Timing:** settlement window and reveal deadline lengths. See the proposed parameters in section 6.
 6. **Paywall Kit / Claw Checkout USDC:**
    - Which repo is the "x402 Agent Paywall Kit"?
@@ -423,5 +427,5 @@ always covers open deposits plus credited balances.
       keeps the labelled mock feed (question 2).
 
     **Read again on 6 Dec 2026:** the deadline, the track and what a Submission is are unchanged, and the
-    Submission Form is still not linked. Noted for the form: the entry paths under "Who Can Enter" ("Build
-    Something New" and "Grow What You've Launched"), which are not tracks (`docs/submission/form.md`).
+    Submission Form is still not linked. Noted for the form: the entry path, "Build Something New" under "Who Can
+    Enter", which is not a track. Its wording in `docs/submission/form.md` was approved on 6 Dec 2026.
