@@ -51,7 +51,8 @@ export interface Sent {
   signal: boolean;
 }
 
-export type Source = 'up' | 'down' | 'http-503' | 'not-json';
+/** hang: the request is taken and never answered, until the caller's signal gives up on it (R3). */
+export type Source = 'up' | 'down' | 'http-503' | 'not-json' | 'hang';
 
 export interface FakeSources {
   fetch: (input: string, init?: RequestInit) => Promise<Response>;
@@ -84,8 +85,16 @@ export function fakeSources(): FakeSources {
   let rpc: Source = 'up';
   let chainId = '0x2105';
 
-  const answer = (source: Source, ok: () => Response): Promise<Response> => {
+  const answer = (source: Source, ok: () => Response, signal?: AbortSignal | null): Promise<Response> => {
     if (source === 'down') return Promise.reject(new TypeError('fetch failed'));
+    // Like a real fetch to a host that never answers: it ends only when the signal aborts it.
+    if (source === 'hang') {
+      return new Promise<Response>((_resolve, reject) => {
+        signal?.addEventListener('abort', () => {
+          reject(signal.reason instanceof Error ? signal.reason : new Error('aborted'));
+        });
+      });
+    }
     if (source === 'http-503')
       return Promise.resolve(json({ code: 14, message: 'data is temporarily unavailable' }, 503));
     if (source === 'not-json') return Promise.resolve(new Response('<html>busy</html>', { status: 200 }));
@@ -103,30 +112,38 @@ export function fakeSources(): FakeSources {
     });
 
     if (input.startsWith(API)) {
-      return answer(api, () => {
-        const url = new URL(input);
-        if (url.pathname === '/v1/tokenized-stocks/nav-feeds') return json(NAV_FEEDS);
-        if (url.pathname !== '/v1/tokenized-stocks') return json({ code: 5, message: 'not found' }, 404);
-        const token = url.searchParams.get('page_token');
-        if (token === null) return json(PAGE_1);
-        if (token === PAGE_1.next_page_token) return json(PAGE_2);
-        return json(API_ERROR_400, 400);
-      });
+      return answer(
+        api,
+        () => {
+          const url = new URL(input);
+          if (url.pathname === '/v1/tokenized-stocks/nav-feeds') return json(NAV_FEEDS);
+          if (url.pathname !== '/v1/tokenized-stocks') return json({ code: 5, message: 'not found' }, 404);
+          const token = url.searchParams.get('page_token');
+          if (token === null) return json(PAGE_1);
+          if (token === PAGE_1.next_page_token) return json(PAGE_2);
+          return json(API_ERROR_400, 400);
+        },
+        init?.signal,
+      );
     }
     if (input === RPC) {
-      return answer(rpc, () => {
-        const calls = Array.isArray(body) ? (body as { id: number; method: string; params: unknown[] }[]) : [];
-        return json(
-          calls.map(({ id, method, params }) => {
-            if (method === 'eth_chainId') return { jsonrpc: '2.0', id, result: chainId };
-            const call = params[0] as { to: string; data: string };
-            const result = RESULTS.get(`${call.to.toLowerCase()}:${call.data}`);
-            return result === undefined
-              ? { jsonrpc: '2.0', id, error: { code: -32000, message: 'execution reverted' } }
-              : { jsonrpc: '2.0', id, result };
-          }),
-        );
-      });
+      return answer(
+        rpc,
+        () => {
+          const calls = Array.isArray(body) ? (body as { id: number; method: string; params: unknown[] }[]) : [];
+          return json(
+            calls.map(({ id, method, params }) => {
+              if (method === 'eth_chainId') return { jsonrpc: '2.0', id, result: chainId };
+              const call = params[0] as { to: string; data: string };
+              const result = RESULTS.get(`${call.to.toLowerCase()}:${call.data}`);
+              return result === undefined
+                ? { jsonrpc: '2.0', id, error: { code: -32000, message: 'execution reverted' } }
+                : { jsonrpc: '2.0', id, result };
+            }),
+          );
+        },
+        init?.signal,
+      );
     }
     return Promise.reject(new Error(`unexpected request to ${input}`));
   };

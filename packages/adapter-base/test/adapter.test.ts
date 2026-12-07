@@ -69,6 +69,28 @@ describe('chain guard', () => {
   it('names the chain in CAIP-2 form', () => {
     expect(setup().adapter.chainId).toBe('eip155:84532');
   });
+
+  // R3 (7 Dec 2026): an RPC endpoint that was down for one request is asked again on the next one. A failed check is
+  // not kept: otherwise one timeout would refuse every later read until a restart.
+  it('asks for the chain id again after a check that failed, once the endpoint is back', async () => {
+    const methods: string[] = [];
+    let down = true;
+    const request = (({ method }: { method: string }) => {
+      methods.push(method);
+      if (down) return Promise.reject(new Error('the endpoint is down'));
+      if (method === 'eth_chainId') return Promise.resolve(`0x${(84532).toString(16)}`);
+      return Promise.reject(new Error(`unexpected ${method}`));
+    }) as EIP1193RequestFn;
+    const publicClient = createPublicClient({ chain: baseSepolia, transport: custom({ request }, { retryCount: 0 }) });
+    const adapter = createBaseAdapter({ publicClient, escrow: ESCROW });
+    const callId: Hex = `0x${'00'.repeat(32)}`;
+
+    await expect(adapter.getEscrow(callId)).rejects.toThrow(/the endpoint is down/);
+    down = false;
+    // The check passes now, so the read itself is sent (the fake does not answer it).
+    await expect(adapter.getEscrow(callId)).rejects.toThrow(/unexpected eth_call/);
+    expect(methods).toEqual(['eth_chainId', 'eth_chainId', 'eth_call']);
+  });
 });
 
 describe('input checks (nothing is sent)', () => {

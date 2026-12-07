@@ -7,6 +7,7 @@ The single origin in front of the escrow (docs/PLAN.md sections 7 and 8).
 - **M5b:** the 402 quote, the relayed deposit and the on-chain receipt check (the `escrow-3009` x402 flow).
 - **R1:** the demo signing key with its pause switch and caps, the stated country source and the no-US notice check.
 - **R2:** reference data beside each call, read from Base mainnet: read-only, no key (`GET /reference`, below).
+- **R3:** `pnpm demo`, the judges' one command (below), and a timeout on every source, so a source that is down never hangs or stops the server.
 
 **By default this server holds no key and no wallet.** `pnpm start` only reads the chain, and quotes answer `503`. The paid flow runs when a quote signer and a relayer wallet are passed to `startServer`. The entry point does that for one thing only: the demo signing key (below), which works on Base Sepolia alone.
 
@@ -164,6 +165,31 @@ Sources, checked against Base's documentation on 7 Dec 2026:
 
 The tests use answers of these sources recorded on 7 Dec 2026 (`test/fixtures/reference/`, with its own README), so they never reach the network.
 
+## The demo (`pnpm demo`, R3)
+
+`pnpm demo`, run at the repository root, builds the buyer page and starts this server for the judges (`README.md`, "For judges"):
+
+- **Base Sepolia (84532) only.** A deployment on any other chain, a local test chain included, is blocked: "Blocked by your rule: the demo runs on Base Sepolia (84532) only".
+- **No key.** The demo never reads the demo signing key, and it does not start while `DEMO_SIGNING_KEY_FILE` or `DEMO_SIGNING_KEY` is set. Nothing is signed or sent, and quotes answer `503`. The recording runs `pnpm --filter @riw/x402-server start` with the key (`docs/DEMO.md`).
+- **Its settings:** `apps/x402-server/demo.env`, committed, with no key and no country source. It names the deployment file, the page, `127.0.0.1:8402` and `REFERENCE_TOKENS`.
+  - A variable set in the shell wins over it.
+  - Paths are relative to the repository root.
+  - It is read as plain `NAME=value` lines: nothing in it is expanded or run, and a name that holds a key is refused.
+- **The R2 reference data is on:** the demo needs `REFERENCE_TOKENS`. It is set in `demo.env` after the deploy, together with the deployment file (`docs/DEPLOY.md` step 6).
+- **Every missing setting at once.** Before anything starts, it checks:
+  - `GEO_SOURCE`, stated, with no default, and its file or header;
+  - the deployment file;
+  - `REFERENCE_TOKENS`;
+  - the built page.
+
+  It names each one that is missing, with where it comes from, and starts nothing until they are all there.
+- **A source that does not answer.** Each request to a source gives up after 5 seconds:
+  - the Base Sepolia RPC gets one more try, then the call status answers `502 chain_unavailable`, and the next request asks the RPC again;
+  - the reference data falls back as above: its cached data, marked stale, or "unavailable".
+- **No network:** it starts all the same, because nothing is read at startup without a key. The gate still answers, `/reference` says "unavailable", and a call's status answers `502`.
+- **A port in use** stops it with one line: stop the other server, or set `PORT`.
+- **The seller agent** is not started. It is a dry run by default, and its live mode is off unless `--live` is given.
+
 ## Pages and headers for browsers (M7)
 
 - **HTML instead of JSON for browsers.** A request that accepts `text/html` gets an HTML page for `451` (blocked region, or a location that could not be verified) and for `403` (attestation missing).
@@ -245,7 +271,9 @@ There is no deployment yet. Any deploy first needs Patrick to run `docs/DEPLOY.m
 - the demo signing key: loading, refusals that never repeat the key, the chain rule, the pause switch and the caps;
 - the no-US notice check: the page shell, every route and every status the server answers with;
 - the reference data (R2), with the recorded answers of the API and of Base mainnet: parsing, the cache and its stale marking, the route, and that no signing or transaction code path is reachable from `src/reference/`;
-- the real HTTP server on a local socket, with a fake RPC for the startup checks.
+- the real HTTP server on a local socket, with a fake RPC for the startup checks;
+- the demo (R3): its settings file, every missing setting named at once, Base Sepolia only, no key, and the real server with no network at all;
+- sources that take a request and never answer (R3): the call status answers `502` in time and asks again next time, the reference data comes back stale in time, and a port in use is one clear line.
 
 Every key in these tests is generated when the test runs and thrown away with it. No key is written in the repository.
 

@@ -11,9 +11,10 @@ import type { ServerConfig } from '../src/config.ts';
 import { demoWallets, loadDemoSigning } from '../src/demoKey.ts';
 import { RefusedError } from '../src/limits.ts';
 import { checkApiNotice, checkPageNotice } from '../src/noticeCheck.ts';
-import { type RunningServer, startServer } from '../src/server.ts';
-import { RPC, TSLA, fakeSources } from './fixtures/reference.ts';
-import { type FakeRpc, fakeRpc } from './fixtures/rpc.ts';
+import { REFRESH_MS } from '../src/reference/service.ts';
+import { type RunningServer, SOURCE_TIMEOUT_MS, startServer } from '../src/server.ts';
+import { RECORDED_AT, RPC, TSLA, fakeSources } from './fixtures/reference.ts';
+import { type FakeRpc, fakeRpc, silentRpc } from './fixtures/rpc.ts';
 
 const A = (n: number) => `0x${n.toString(16).padStart(40, '0')}` as const;
 const DB_PATH = fileURLToPath(new URL('./fixtures/country-ranges.csv', import.meta.url));
@@ -187,5 +188,98 @@ describe('startServer with reference data (R2, Base mainnet, read-only)', () => 
   it('has no /reference route without reference settings', async () => {
     const server = await start(EDGE);
     expect((await fetch(`${server.url}/reference`, { headers: DE })).status).toBe(404);
+  });
+});
+
+// R3 (7 Dec 2026): the demo neither hangs nor stops when a source is down or slow, or when there is no network at all.
+// Every request to a source gives up after SOURCE_TIMEOUT_MS (200 ms here, so the tests do not wait).
+describe('startServer when a source does not answer, or there is no network (R3)', () => {
+  const DE = { 'cf-ipcountry': 'DE' };
+  const CALL = `0x${'ab'.repeat(32)}`;
+  const QUICK = { timeoutMs: 200 };
+  const reference = { tokens: [{ feed: A(7), token: TSLA.token.toLowerCase() as `0x${string}` }], rpcUrl: RPC };
+  const timed = async (work: Promise<Response>) => {
+    const started = Date.now();
+    const res = await work;
+    return { res, ms: Date.now() - started };
+  };
+
+  it('waits 5 seconds for each source by default', () => {
+    expect(SOURCE_TIMEOUT_MS).toBe(5_000);
+  });
+
+  it('answers 502 in time when the Base Sepolia RPC takes requests and never answers them', async () => {
+    const rpc = await silentRpc();
+    rpcs.push(rpc);
+    const server = await startServer(config(EDGE, { rpcUrl: rpc.url }, 84532), undefined, QUICK);
+    running.push(server);
+
+    const { res, ms } = await timed(fetch(`${server.url}/calls/${CALL}`, { headers: DE }));
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: 'chain_unavailable' });
+    expect(checkApiNotice(res.headers).verdict).toBe('allowed');
+    expect(ms).toBeLessThan(3_000);
+    // Asked, given up on after the timeout, asked once more, given up on again.
+    expect(rpc.methods).toEqual(['eth_chainId', 'eth_chainId']);
+  });
+
+  it('asks the Base Sepolia RPC again on the next request: one that did not answer is not refused for good', async () => {
+    const rpc = await silentRpc();
+    rpcs.push(rpc);
+    const server = await startServer(config(EDGE, { rpcUrl: rpc.url }, 84532), undefined, QUICK);
+    running.push(server);
+    expect((await fetch(`${server.url}/calls/${CALL}`, { headers: DE })).status).toBe(502);
+    expect((await fetch(`${server.url}/calls/${CALL}`, { headers: DE })).status).toBe(502);
+    expect(rpc.methods).toEqual(['eth_chainId', 'eth_chainId', 'eth_chainId', 'eth_chainId']);
+  });
+
+  it('with no network at all: starts, keeps the gate, and says what it cannot read', async () => {
+    const offline = () => Promise.reject(new TypeError('fetch failed'));
+    const server = await startServer(config(EDGE, { rpcUrl: 'http://127.0.0.1:1', reference }, 84532), undefined, {
+      ...QUICK,
+      fetch: offline,
+    });
+    running.push(server);
+
+    expect((await fetch(`${server.url}/notice`, { headers: DE })).status).toBe(200);
+    expect((await fetch(`${server.url}/notice`, { headers: { 'cf-ipcountry': 'US' } })).status).toBe(451);
+    expect((await fetch(`${server.url}/notice`)).status).toBe(451);
+    const ref = await fetch(`${server.url}/reference`, { headers: DE });
+    expect(ref.status).toBe(200);
+    expect(await ref.json()).toMatchObject({ state: 'unavailable', fetchedAt: null, entries: [] });
+    const status = await fetch(`${server.url}/calls/${CALL}`, { headers: DE });
+    expect(status.status).toBe(502);
+    expect(await status.json()).toEqual({ error: 'chain_unavailable' });
+  });
+
+  it('serves the reference data stale, in time, once its sources stop answering', async () => {
+    const src = fakeSources();
+    const clock = { t: RECORDED_AT };
+    const server = await startServer(config(EDGE, { reference }, 84532), undefined, {
+      ...QUICK,
+      fetch: src.fetch,
+      now: () => clock.t,
+    });
+    running.push(server);
+    expect(await (await fetch(`${server.url}/reference`, { headers: DE })).json()).toMatchObject({ state: 'fresh' });
+
+    src.set({ api: 'hang', rpc: 'hang' });
+    clock.t += REFRESH_MS;
+    const { res, ms } = await timed(fetch(`${server.url}/reference`, { headers: DE }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      state: 'stale',
+      fetchedAt: '2026-12-07T14:02:23Z',
+      entries: [{ feed: A(7), stale: true, token: { symbol: 'TSLAc' }, nav: { value: '371.335', from: 'eth_call' } }],
+    });
+    expect(ms).toBeLessThan(3_000);
+  });
+
+  it('refuses to start, in one clear line, when its port is taken', async () => {
+    const first = await start(EDGE);
+    const port = Number(new URL(first.url).port);
+    await expect(startServer({ ...config(EDGE), port })).rejects.toThrow(
+      `127.0.0.1:${port} is in use: stop the other server or set PORT`,
+    );
   });
 });

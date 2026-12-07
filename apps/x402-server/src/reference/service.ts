@@ -14,8 +14,8 @@ type Address = `0x${string}`;
 export const REFERENCE_LABEL = 'Reference data (Base mainnet, read-only)';
 /** The sources are asked at most once per minute, whether they answered or not. */
 export const REFRESH_MS = 60_000;
-/** Each request gives up after this long. */
-const TIMEOUT_MS = 5_000;
+/** Each request gives up after this long, unless the caller sets another timeout. */
+export const TIMEOUT_MS = 5_000;
 /** A page of 100 records is about 250 kB: a longer answer is not one the API sends. */
 const MAX_ANSWER = 2_000_000;
 
@@ -79,8 +79,8 @@ interface ApiData {
 }
 
 /** GET with a timeout; only a 2xx JSON answer of a sane size counts as an answer. */
-async function getJson(fetch: Fetch, url: string): Promise<unknown> {
-  return answer(await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(TIMEOUT_MS) }));
+async function getJson(fetch: Fetch, url: string, timeoutMs: number): Promise<unknown> {
+  return answer(await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(timeoutMs) }));
 }
 
 async function answer(res: Response): Promise<unknown> {
@@ -109,8 +109,9 @@ const navFromChain = (round: Round | undefined): ReferenceNav | null =>
  * feed list, and the token list until the configured tokens are found) and, in one batch, the feeds on-chain.
  */
 export function createReferenceService(
-  deps: ReferenceSettings & { fetch: Fetch; now: () => number },
+  deps: ReferenceSettings & { fetch: Fetch; now: () => number; timeoutMs?: number },
 ): ReferenceService {
+  const timeoutMs = deps.timeoutMs ?? TIMEOUT_MS;
   const wanted = deps.tokens.map((t) => t.token.toLowerCase());
   let api: ApiData | null = null;
   let apiFailed = false;
@@ -125,15 +126,15 @@ export function createReferenceService(
         method: 'POST',
         headers: { 'content-type': 'application/json', accept: 'application/json' },
         body: JSON.stringify(batch),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       }),
     );
 
   async function refresh(): Promise<void> {
     try {
       const [navFeeds, tokens] = await Promise.all([
-        getJson(deps.fetch, `${TOKENIZED_STOCKS_API}/nav-feeds`).then(parseNavFeeds),
-        findTokens((url) => getJson(deps.fetch, url), wanted),
+        getJson(deps.fetch, `${TOKENIZED_STOCKS_API}/nav-feeds`, timeoutMs).then(parseNavFeeds),
+        findTokens((url) => getJson(deps.fetch, url, timeoutMs), wanted),
       ]);
       api = { tokens, navFeeds, at: deps.now() };
       apiFailed = false;

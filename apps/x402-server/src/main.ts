@@ -4,22 +4,52 @@
 // Keys: by default this process holds none, and quotes answer 503. With DEMO_SIGNING_KEY_FILE (or DEMO_SIGNING_KEY)
 // it holds the demo signing key: Base Sepolia (84532) only, behind a pause switch and small caps (demoKey.ts).
 // `pnpm --filter @riw/x402-server demo-address` prints that key's address and starts nothing.
-import { readFileSync, statSync } from 'node:fs';
+// `pnpm demo` (R3, at the repository root) runs `main.ts demo`: the judges' demo (demo.ts), which never holds a key.
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { BaseError } from 'viem';
 import { describeGeo, describeReference, loadConfig } from './config.ts';
+import { runDemo } from './demo.ts';
 import { type KeyIo, demoLines, demoWallets, loadDemoSigning, pauseSwitch } from './demoKey.ts';
-import { startServer } from './server.ts';
+import { type RunningServer, startServer } from './server.ts';
 
 const readText = (path: string) => readFileSync(path, 'utf8');
 const say = (line: string) => {
   console.log(line);
 };
+const repoRoot = fileURLToPath(new URL('../../..', import.meta.url));
+
+function stopOnSignal(server: RunningServer): void {
+  const stop = () => {
+    void server.close().then(() => process.exit(0));
+  };
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+}
 
 async function main(): Promise<void> {
+  if (process.argv[2] === 'demo') {
+    // Before anything else: the demo reads no key, and is blocked while the demo signing key's settings are set.
+    const io = {
+      out: say,
+      err: (line: string) => {
+        console.error(line);
+      },
+    };
+    const result = await runDemo(process.env, io, {
+      repoRoot,
+      readText,
+      exists: existsSync,
+      start: (config) => startServer(config),
+    });
+    process.exitCode = result.code;
+    if (result.server !== undefined) stopOnSignal(result.server);
+    return;
+  }
+
   const keyIo: KeyIo = {
     readText,
-    repoRoot: fileURLToPath(new URL('../../..', import.meta.url)),
+    repoRoot,
     // Windows has no owner-only mode bits to check.
     ...(process.platform === 'win32' ? {} : { fileMode: (path: string) => statSync(path).mode }),
   };
@@ -49,12 +79,7 @@ async function main(): Promise<void> {
     for (const line of demoLines(demo)) say(line);
     say(wallets.guard.status().text);
   }
-
-  const stop = () => {
-    void server.close().then(() => process.exit(0));
-  };
-  process.on('SIGINT', stop);
-  process.on('SIGTERM', stop);
+  stopOnSignal(server);
 }
 
 try {

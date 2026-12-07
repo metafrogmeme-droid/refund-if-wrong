@@ -5,6 +5,7 @@ import {
   REFERENCE_LABEL,
   REFRESH_MS,
   type ReferenceEntry,
+  TIMEOUT_MS,
   createReferenceService,
 } from '../../src/reference/service.ts';
 import {
@@ -29,6 +30,7 @@ const LATER = '2026-12-07T14:03:23Z';
 function setup(
   tokens: readonly { feed: `0x${string}`; token: `0x${string}` }[] = MAPPING,
   wrap = (f: Fetch): Fetch => f,
+  timeoutMs?: number,
 ) {
   const src = fakeSources();
   const clock = { t: RECORDED_AT };
@@ -37,6 +39,7 @@ function setup(
     rpcUrl: RPC,
     fetch: wrap(src.fetch),
     now: () => clock.t,
+    ...(timeoutMs === undefined ? {} : { timeoutMs }),
   });
   const later = (ms = REFRESH_MS) => {
     clock.t += ms;
@@ -214,6 +217,58 @@ describe('when a source is down: the cached data, marked stale', () => {
           : f(input, init),
     );
     expect((await service.snapshot()).state).toBe('unavailable');
+  });
+});
+
+// R3 (7 Dec 2026): a source that takes the request and never answers. Each request gives up after the timeout (5 s;
+// 50 ms here, so the tests do not wait), and the snapshot comes back with the same fallbacks as for a source that is down.
+describe('when a source does not answer at all: given up after the timeout', () => {
+  const QUICK = 50;
+  const quick = () => setup(MAPPING, undefined, QUICK);
+  const timed = async <T>(work: Promise<T>) => {
+    const started = Date.now();
+    const value = await work;
+    return { value, ms: Date.now() - started };
+  };
+
+  it('waits 5 seconds for each request by default', () => {
+    expect(TIMEOUT_MS).toBe(5_000);
+  });
+
+  it('nothing read yet and the API silent: unavailable once the timeout has passed, and nothing asked of the RPC', async () => {
+    const { service, src } = quick();
+    src.set({ api: 'hang' });
+    const { value, ms } = await timed(service.snapshot());
+    expect(value).toMatchObject({ state: 'unavailable', fetchedAt: null, entries: [] });
+    expect(ms).toBeGreaterThanOrEqual(QUICK - 5);
+    expect(ms).toBeLessThan(2_000);
+    expect(src.sent.filter((s) => s.method === 'POST')).toHaveLength(0);
+  });
+
+  it('the API and the RPC silent after a good read: the cached data, marked stale with the time it was read', async () => {
+    const { service, src, later } = quick();
+    await service.snapshot();
+    src.set({ api: 'hang', rpc: 'hang' });
+    later();
+    const { value, ms } = await timed(service.snapshot());
+    expect(value).toMatchObject({ state: 'stale', fetchedAt: T0 });
+    expect(value.entries).toEqual([
+      { ...TSLA_ENTRY, stale: true },
+      { ...GOOGL_ENTRY, stale: true },
+      { ...RKT_ENTRY, stale: true },
+    ]);
+    expect(ms).toBeLessThan(2_000);
+  });
+
+  it('the RPC silent: the NAV values come from the API, read at the same time', async () => {
+    const { service, src, later } = quick();
+    await service.snapshot();
+    src.set({ rpc: 'hang' });
+    later();
+    const { value, ms } = await timed(service.snapshot());
+    expect(value).toMatchObject({ state: 'fresh', fetchedAt: LATER });
+    expect(value.entries.map((e) => e.nav?.from)).toEqual(['api', 'api', undefined]);
+    expect(ms).toBeLessThan(2_000);
   });
 });
 

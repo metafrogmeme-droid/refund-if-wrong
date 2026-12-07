@@ -9,6 +9,7 @@ The `ChainAdapter` from `packages/core` for the escrow on Base Sepolia, built on
 - **Chains:** only Base Sepolia (84532) and a local anvil chain (31337).
   - Any other chain id, mainnet included, is refused when the adapter is created.
   - Before the first read or write, the adapter checks that the RPC endpoint really serves the configured chain.
+  - A check that passed is kept. One that failed (the endpoint was down or timed out) is not: the next read or write asks again, so a short outage does not refuse every later request (R3).
 - **Every write is simulated first.** A call the escrow would reject fails with the decoded contract error (`AdapterError`, kind `revert`, e.g. `TooEarly`), and no transaction is sent.
 - **Inputs are checked before anything is sent:**
   - the call id must match the quote;

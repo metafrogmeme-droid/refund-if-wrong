@@ -225,6 +225,7 @@ Create `deployments/base-sepolia.json` from the log and commit it in a draft PR.
   - The exact value is in `contracts/broadcast/Deploy.s.sol/84532/run-latest.json` (`receipts[].blockNumber`, in hex).
   - The logged "lower bound" also works, because readers only use it as the block where event scans start.
 - **`contracts/broadcast/` is gitignored.** Keep it locally; it holds no keys.
+- **For `pnpm demo`** (the judges' command, `README.md` "For judges"), set `REFERENCE_TOKENS` in `apps/x402-server/demo.env` in the same draft PR: the new mock feed's address, `=`, and the address of the token on Base mainnet shown beside it. Until both are in the repository, `pnpm demo` names them and starts nothing.
 
 ## 7. Check it
 
