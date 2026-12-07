@@ -355,12 +355,19 @@ always covers open deposits plus credited balances.
 - **The recording host's country source is stated:** the host sets `GEO_SOURCE` to `ip-database` or
   `edge-header`. Nothing is inferred, there is no bypass, and unknown locations, loopback included, still get `451`.
 
+**Decided on 6 Dec 2026 by Patrick:**
+
+- **The seller agent's live mode,** for the seal, the reveal and the settlement on Base Sepolia (scenes 8 to 10 of
+  the video):
+  - off by default: without `--live` the agent is a dry run, and it does not read the seller key;
+  - Base Sepolia (84532) only: `--live` is blocked on any other chain, a local test chain included, checked on the
+    deployment file and on the RPC's own chain id;
+  - the seller key is a throwaway key with test ETH for gas only, in a file outside the repository
+    (`SELLER_KEY_FILE`); no mainnet funds and no real keys in the repository;
+  - the anvil tests still use anvil's dev accounts. Details: `apps/seller-agent/README.md` and threat model T14.
+
 **Still parked (from 25 Nov 2026), with these placeholders in force until Patrick decides:**
 
-- **How the seller key is delivered:**
-  - the seller agent's `--live` is refused (exit code 2);
-  - the anvil tests use anvil's dev accounts;
-  - so on Base Sepolia the seal, the reveal and the settlement still wait for this decision.
 - **US territories:** blocked together with the US (AS, GU, MP, PR, UM, VI).
 - **The x402 scheme:** the custom `escrow-3009` scheme with its buyer helper stays. Standard `exact` clients cannot pay it.
 
