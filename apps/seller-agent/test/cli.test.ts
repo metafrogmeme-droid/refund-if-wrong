@@ -213,8 +213,9 @@ describe('runCli', () => {
   });
 });
 
-// Live mode (decided on 6 Dec 2026): Base Sepolia (84532) only, off by default, and only with the seller key from a
-// file outside the repository (or SELLER_KEY). The key here is generated when the test runs and thrown away with it.
+// Live mode (decided on 6 Dec 2026): Base Sepolia (84532) only, off by default, and only with the seller key from a key
+// file outside the repository (a key file only, decided on 7 Dec 2026: SELLER_KEY is refused). The key here is
+// generated when the test runs and thrown away with it.
 const SELLER_KEY = generatePrivateKey();
 const SELLER_KEY_HEX = SELLER_KEY.slice(2);
 const SELLER_ADDRESS = privateKeyToAccount(SELLER_KEY).address;
@@ -295,7 +296,8 @@ describe('runCli: live mode (Base Sepolia only, off by default)', () => {
   it('the usage says live mode is off by default and runs on Base Sepolia only', () => {
     expect(USAGE).toMatch(/--live[^\n]*Base Sepolia \(84532\)/);
     expect(USAGE).toMatch(/off by default/);
-    expect(USAGE).toMatch(/SELLER_KEY_FILE/);
+    expect(USAGE).toMatch(/SELLER_KEY_FILE, a key file outside the repository/);
+    expect(USAGE).toMatch(/SELLER_KEY is refused/);
   });
 
   it('is off by default: without --live nothing is sent, and the seller key is not even read', async () => {
@@ -405,11 +407,21 @@ describe('runCli: live mode (Base Sepolia only, off by default)', () => {
     expect(existsSync(join(h.root, 'openings'))).toBe(false);
   });
 
-  it('needs the seller key: --live without SELLER_KEY_FILE or SELLER_KEY sends nothing', async () => {
+  it('needs the seller key: --live without SELLER_KEY_FILE sends nothing', async () => {
     const h = live(paidToKey, { env: { SELLER_KEY_FILE: '' } });
     expect(await h.run('seal', CALL_ID, '--live')).toBe(1);
     expect(h.err.join('\n')).toMatch(/live mode needs the seller key: set SELLER_KEY_FILE/);
     expect(h.makeChain).not.toHaveBeenCalled();
+  });
+
+  it('refuses the variable SELLER_KEY, even next to a key file: the key comes from a key file only', async () => {
+    const h = live(paidToKey, { env: { SELLER_KEY } });
+    expect(await h.run('seal', CALL_ID, '--live')).toBe(1);
+    expect(h.err.join('\n')).toMatch(/SELLER_KEY is not read: the seller key comes from a key file only/);
+    expect(h.readText).not.toHaveBeenCalledWith(KEY_FILE);
+    expect(h.rpcChainId).not.toHaveBeenCalled();
+    expect(h.makeChain).not.toHaveBeenCalled();
+    expect(existsSync(join(h.root, 'openings'))).toBe(false);
   });
 
   it('refuses a key file that other users of the machine can read', async () => {
@@ -440,6 +452,40 @@ describe('runCli: live mode (Base Sepolia only, off by default)', () => {
     const h = live(null, { env: { SELLER_KEY_FILE: '' } });
     expect(await h.run('address')).toBe(1);
     expect(h.err.join('\n')).toMatch(/no seller key: set SELLER_KEY_FILE/);
+  });
+
+  it('address: refuses the variable SELLER_KEY the same way', async () => {
+    const h = live(null, { env: { SELLER_KEY, SELLER_KEY_FILE: '' } });
+    expect(await h.run('address')).toBe(1);
+    expect(h.err.join('\n')).toMatch(/SELLER_KEY is not read: the seller key comes from a key file only/);
+    expect(h.out).toEqual([]);
+  });
+});
+
+describe('runCli: the seller key is never printed (decided on 7 Dec 2026: never committed or logged)', () => {
+  it.each<[string, EscrowView | null, LiveOptions, string[]]>([
+    ['address', null, {}, ['address']],
+    ['a live seal', paidToKey, {}, ['seal', CALL_ID, '--live']],
+    ['a dry run with the key file set', paidToKey, {}, ['seal', CALL_ID]],
+    ["a key that is not the escrow's seller", paidToKey, { seller: A(0xaa) as Hex }, ['seal', CALL_ID, '--live']],
+    ['an RPC on another chain', paidToKey, { rpcChainId: 31337 }, ['seal', CALL_ID, '--live']],
+    ['an RPC that gives no chain id', paidToKey, { rpcChainId: new Error('down') }, ['seal', CALL_ID, '--live']],
+    ['a key file others can read', paidToKey, { keyMode: 0o644 }, ['seal', CALL_ID, '--live']],
+    ['a chain access with no wallet', paidToKey, { withWallet: false }, ['seal', CALL_ID, '--live']],
+    ['the variable SELLER_KEY', paidToKey, { env: { SELLER_KEY } }, ['seal', CALL_ID, '--live']],
+    [
+      'the variable SELLER_KEY in upper case, for address',
+      null,
+      { env: { SELLER_KEY: SELLER_KEY.toUpperCase(), SELLER_KEY_FILE: '' } },
+      ['address'],
+    ],
+  ])('%s', async (_name, view, opts, argv) => {
+    const h = live(view, opts);
+    await h.run(...argv);
+    const printed = h.printed().toLowerCase();
+    expect(printed).not.toContain(SELLER_KEY_HEX.toLowerCase());
+    expect(printed).not.toContain(SELLER_KEY_HEX.slice(0, 12).toLowerCase());
+    expect(printed).not.toContain(SELLER_KEY_HEX.slice(-12).toLowerCase());
   });
 });
 

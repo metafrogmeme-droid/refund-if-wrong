@@ -63,8 +63,8 @@ Options:
   --live                  send the step on Base Sepolia (84532) with the seller key; off by default
 
 Environment: DEPLOYMENT_FILE (required), RPC_URL, SELLER_STATE_DIR (default: .seller at the repository root).
-Live mode only: SELLER_KEY_FILE (a 0600 file outside the repository) or SELLER_KEY, holding the key of the
-escrow's seller. Live openings are kept in <SELLER_STATE_DIR>/openings.
+Live mode only: SELLER_KEY_FILE, a key file outside the repository that only its owner can read (chmod 600),
+holding the key of the escrow's seller. SELLER_KEY is refused. Live openings are kept in <SELLER_STATE_DIR>/openings.
 The opening (feed, direction, salt) is never printed before reveal; the salt never; the key never.`;
 
 const CALL_ID = /^0x[0-9a-fA-F]{64}$/;

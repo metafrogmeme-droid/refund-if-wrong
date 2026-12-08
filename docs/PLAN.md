@@ -367,6 +367,17 @@ always covers open deposits plus credited balances.
     (`SELLER_KEY_FILE`); no mainnet funds and no real keys in the repository;
   - the anvil tests still use anvil's dev accounts. Details: `apps/seller-agent/README.md` and threat model T14.
 
+**Decided on 7 Dec 2026 by Patrick:**
+
+- **The seller key is a key file only,** on Base Sepolia testnet only: chmod 600, gitignored, never committed or logged
+  (`SELLER_KEY_FILE`; the variable `SELLER_KEY` is refused).
+- **The seller agent's data folder is `.seller/`** at the repository root, which is gitignored.
+- **The tunnel check:** `cloudflared` adds no `X-Forwarded-For` entry of its own (its source of 4 Dec 2026), and the
+  server half was rehearsed locally (`docs/DEMO.md` step 3). The live check before recording stays, on the recording
+  machine.
+- **The form:** its disclosure wording stays a draft in `docs/submission/form.md`, which Patrick reviews; Chief submits
+  the form, and nothing is submitted from this repository. If the form asks about a token, the answer is "No token."
+
 **Still parked (from 25 Nov 2026), with these placeholders in force until Patrick decides:**
 
 - **US territories:** blocked together with the US (AS, GU, MP, PR, UM, VI).

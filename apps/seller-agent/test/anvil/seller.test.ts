@@ -2,7 +2,7 @@
 // "live" writes use anvil's unlocked dev account for the seller (anvil signs; no key exists). The CLI's --live runs on
 // Base Sepolia (84532) only: against this local chain it is blocked before anything is sent, which the last tests
 // check. Prices are synthetic values pushed to the mock feed.
-import { existsSync, mkdtempSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULT_TERMS, type Hex, UP, randomSalt } from '@riw/core';
@@ -161,15 +161,23 @@ describe('the seller agent CLI on anvil, with its default chain access', () => {
 
   it('--live is blocked when the deployment file says Base Sepolia but the RPC answers for another chain', async () => {
     const { callId } = await openCall();
-    // A key made for this test only, thrown away with it. The file names its address as the seller, so every check
-    // before the RPC's passes; the RPC (anvil, 31337) then blocks it.
+    // A key made for this test only, in a key file outside the repository that only its owner can read, and deleted
+    // with the test. The deployment file names its address as the seller, so every check before the RPC's passes; the
+    // RPC (anvil, 31337) then blocks it.
     const key = generatePrivateKey();
-    const run = await cli(['seal', callId, '--live'], deploymentFor(84532, privateKeyToAccount(key).address), {
-      SELLER_KEY: key,
-    });
-    expect(run.code).toBe(2);
-    expect(run.err).toContain(BLOCKED_31337);
-    expect(existsSync(run.state)).toBe(false);
-    expect(await adapterFor(relayer).getEscrow(callId)).toMatchObject({ status: 'Paid' });
+    const keyDir = mkdtempSync(join(tmpdir(), 'riw-seller-key-'));
+    const keyFile = join(keyDir, 'seller.key');
+    writeFileSync(keyFile, `${key.slice(2)}\n`, { mode: 0o600 });
+    try {
+      const run = await cli(['seal', callId, '--live'], deploymentFor(84532, privateKeyToAccount(key).address), {
+        SELLER_KEY_FILE: keyFile,
+      });
+      expect(run.code).toBe(2);
+      expect(run.err).toContain(BLOCKED_31337);
+      expect(existsSync(run.state)).toBe(false);
+      expect(await adapterFor(relayer).getEscrow(callId)).toMatchObject({ status: 'Paid' });
+    } finally {
+      rmSync(keyDir, { recursive: true, force: true });
+    }
   });
 });

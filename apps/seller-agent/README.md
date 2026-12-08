@@ -45,7 +45,7 @@ DEPLOYMENT_FILE="$PWD/deployments/base-sepolia.json" pnpm --filter @riw/seller-a
 - **Required:** `DEPLOYMENT_FILE`, the deployment file from `docs/DEPLOY.md` (addresses only).
 - **Optional:**
   - `RPC_URL`: defaults to Base's public Base Sepolia endpoint (no key), or `http://127.0.0.1:8545` for a local deployment;
-  - `SELLER_STATE_DIR`: defaults to `.seller` at the repository root.
+  - `SELLER_STATE_DIR`: defaults to `.seller` at the repository root (decided on 7 Dec 2026), which is gitignored.
 - **Output:** JSON on stdout. The disclaimer and errors go to stderr, and errors are printed as one short line, without request details.
 - **Exit codes:** `0` done (a `skipped` step included), `1` an error, `2` blocked by a rule (live mode on a chain other than Base Sepolia).
 
@@ -58,9 +58,9 @@ SELLER_KEY_FILE="$HOME/riw-keys/seller.key" DEPLOYMENT_FILE="$PWD/deployments/ba
 ```
 
 - **The seller key** is a throwaway Base Sepolia key, the deployment's `seller`, with test ETH for gas and nothing else: no mainnet funds.
-  - It is read from the file that `SELLER_KEY_FILE` names (or from the variable `SELLER_KEY`), and only in live mode.
-  - The file has to be outside the repository and readable by its owner only (`chmod 600`); the agent refuses any other.
-  - It is never committed, printed or logged, and no error repeats it. `docs/DEPLOY.md` step 1 has the commands to make it.
+  - **It is a key file only (decided on 7 Dec 2026),** for Base Sepolia testnet only. The agent reads it from the file that `SELLER_KEY_FILE` names, and only in live mode (and for `address`). `SELLER_KEY` is refused: a key typed into a variable ends up in shell history.
+  - The file has to be outside the repository and readable by its owner only (`chmod 600`); the agent refuses any other. Key files are gitignored as well (`*.key`, `keys/`), should one land in the repository anyway.
+  - It is never committed or logged: no command prints it, and no error repeats it. `docs/DEPLOY.md` step 1 has the commands to make it.
   - `pnpm --silent --filter @riw/seller-agent agent address` prints its address, to fund it and to set it as `SELLER`. It reads no chain.
 - **Base Sepolia (84532) only.** Before the key signs anything, the agent checks:
   - that the deployment file names chain 84532;
@@ -81,8 +81,8 @@ There is no deployment yet. Any deploy first needs Patrick to run `docs/DEPLOY.m
 - **the strategies;**
 - **every step against a fake chain:** windows at their exact edges, the opening saved before the seal, reuse after a crash, mismatched openings;
 - **the CLI:** every command; usage errors; no opening material in the output; no RPC details in errors;
-- **live mode, with fakes:** off by default, and the key not read without `--live`; seal and reveal sent with the seller key; blocked on a deployment or an RPC on chains 31337, 8453 and 1, before anything is sent; a key that is not the escrow's seller, a missing key and a key file others can read are refused;
-- **the seller key loader:** malformed keys, both settings at once, key files inside the repository and key files others can read are refused, without repeating the key.
+- **live mode, with fakes:** off by default, and the key not read without `--live`; seal and reveal sent with the seller key; blocked on a deployment or an RPC on chains 31337, 8453 and 1, before anything is sent; a key that is not the escrow's seller, a missing key, a key file others can read and the variable `SELLER_KEY` are refused; no path of the agent prints the key;
+- **the seller key loader:** malformed keys, the variable `SELLER_KEY`, key files inside the repository and key files others can read are refused, without repeating the key.
 
 CI fails below 80% line coverage in `src/`.
 
