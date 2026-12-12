@@ -4,7 +4,7 @@ A stock agent sells sealed tokenized-stock calls per call in test USDC over x402
 
 > Hackathon demo on Base Sepolia with test USDC only. Calls are demo outputs, not investment advice or a recommendation to trade. Not available to US persons. Unaudited.
 
-**Status:** M1 to M7 are merged: the core, the escrow contract, price settlement against a clearly labelled mock feed, the Base Sepolia adapter with its deploy script and runbook, the x402 server, the seller agent stub (dry run by default), and the buyer page with its docs. R1 (6 Dec 2026) makes the entry ready to submit: the x402 server's demo signing key, the stated country source and the no-US notice check. R2 (7 Dec 2026) shows reference data from Base mainnet beside each call, read-only. R3 (7 Dec 2026) adds `pnpm demo`, one command for judges (below). **Nothing is deployed.** A deploy is run by Patrick with `docs/DEPLOY.md`, starting with step 0 (a read-only USDC check) and a dry run.
+**Status:** M1 to M7 are merged: the core, the escrow contract, price settlement against a clearly labelled mock feed, the Base Sepolia adapter with its deploy script and runbook, the x402 server, the seller agent stub (dry run by default), and the buyer page with its docs. R1 (6 Dec 2026) makes the entry ready to submit: the x402 server's demo signing key, the stated country source and the no-US notice check. R2 (7 Dec 2026) shows reference data from Base mainnet beside each call, read-only. R3 (7 Dec 2026) adds `pnpm demo`, one command for judges (below). The stock picker (12 Dec 2026) tags each call with one of nine tokenized stocks (NVDAc by default, then AAPLc, METAc, GOOGLc, AMZNc, TSLAc, MSFTc, SNDKc and MSTRc) and shows that stock's reference data beside it; every call still settles on the mock feed. **Nothing is deployed.** A deploy is run by Patrick with `docs/DEPLOY.md`, starting with step 0 (a read-only USDC check) and a dry run.
 
 **Deadline:** the Quest's Submission Form has to be received by 23:59 UTC on Sat 12 Dec 2026 (00:59 CET on Sun 13 Dec). Nothing is posted or submitted without Patrick's yes.
 
@@ -41,7 +41,7 @@ GEO_SOURCE=ip-database GEO_DB_PATH=/path/to/dbip-country-lite.csv pnpm demo
 | Payments | Test money on Base Sepolia only. No real funds, and no mainnet transactions. |
 | The calls | Demo outputs from a coin flip. Not advice. |
 | Call status | Real, read-only: read from the contract on Base Sepolia. |
-| Reference data beside each call | Real, read-only: a stock's name and details from Coinbase's public API, and its latest NAV value read on Base mainnet. Calls never settle on it, and nothing is signed or sent. |
+| Reference data beside each call | Real, read-only: for the stock picked (one of nine, NVDAc by default), its name and details from Coinbase's public API, and its latest NAV value read on Base mainnet. Calls never settle on it, and nothing is signed or sent. |
 | Seller agent | A dry run by default: it shows each step and sends nothing. Its live mode (Base Sepolia only) is off by default. |
 
 Not affiliated with or endorsed by Base or Coinbase.

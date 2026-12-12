@@ -2,7 +2,7 @@
 // then this starts the server on Base Sepolia with the R2 reference data on. It holds no key: nothing is signed or
 // sent, and quotes answer 503. Before anything starts, it names every setting that is missing, all at once.
 import { isAbsolute, join } from 'node:path';
-import { BASE_SEPOLIA_CHAIN_ID, parseDeployment } from '@riw/adapter-base';
+import { BASE_SEPOLIA_CHAIN_ID } from '@riw/adapter-base';
 import { DISCLAIMER } from '@riw/core';
 import { type ServerConfig, describeGeo, describeReference, loadConfig } from './config.ts';
 import type { RunningServer } from './server.ts';
@@ -15,7 +15,6 @@ const KEY_SETTINGS = ['DEMO_SIGNING_KEY_FILE', 'DEMO_SIGNING_KEY'] as const;
 /** Settings that name a file or a directory. Relative ones start at the repository root. */
 const PATHS = ['DEPLOYMENT_FILE', 'GEO_DB_PATH', 'WEB_DIR'] as const;
 const SETTING = /^([A-Z][A-Z0-9_]*)=(.*)$/;
-const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 
 export interface DemoIo {
   out(line: string): void;
@@ -72,35 +71,6 @@ function merge(file: Record<string, string>, env: Settings, repoRoot: string): S
   return settings;
 }
 
-/** The deployment's mock feeds, to pair in REFERENCE_TOKENS; nothing when the file is not there or not valid. */
-function mockFeeds(path: string | undefined, deps: DemoDeps): string {
-  if (path === undefined || !deps.exists(path)) return '';
-  try {
-    const { feeds } = parseDeployment(deps.readText(path));
-    return ` The deployment's mock feeds: ${feeds.map((f) => `${f.address} (${f.label})`).join(', ')}.`;
-  } catch {
-    return '';
-  }
-}
-
-/**
- * REFERENCE_TOKENS may name the token alone, as the committed demo.env does (decided on 7 Dec 2026): the demo pairs it
- * with the deployment's first mock feed, the one its calls settle on. A <mock feed>=<token> list is used as it is, and
- * the server's own rules for REFERENCE_TOKENS do not change.
- */
-function pairWithMockFeed(s: Settings, deps: DemoDeps): Settings {
-  const token = given(s.REFERENCE_TOKENS)?.trim();
-  const path = given(s.DEPLOYMENT_FILE);
-  if (token === undefined || path === undefined || !ADDRESS.test(token)) return s;
-  try {
-    // parseDeployment lists 1 to 8 feeds, so there is a first one.
-    const [first] = parseDeployment(deps.readText(path)).feeds;
-    return first === undefined ? s : { ...s, REFERENCE_TOKENS: `${first.address}=${token}` };
-  } catch {
-    return s; // loadConfig then names what is wrong with the deployment file
-  }
-}
-
 /** One line per setting that is missing, or names a file that is not there. Empty: the demo can start. */
 function missing(s: Settings, deps: DemoDeps): string[] {
   const lines: string[] = [];
@@ -135,9 +105,11 @@ function missing(s: Settings, deps: DemoDeps): string[] {
     );
   }
 
-  if (given(s.REFERENCE_TOKENS) === undefined) {
+  // Anything but on or off is left to the server's own rule, which names it (config.ts).
+  const reference = given(s.REFERENCE_DATA)?.trim().toLowerCase();
+  if (reference === undefined || reference === '' || reference === 'off') {
     lines.push(
-      `REFERENCE_TOKENS: not set. The demo shows reference data beside each call: pair a mock feed of the deployment with a token on Base mainnet, as <mock feed>=<token> (apps/x402-server/README.md, "Reference data").${mockFeeds(deployment, deps)}`,
+      'REFERENCE_DATA: not on. The demo shows reference data beside each call, for the stock it is tagged with: set REFERENCE_DATA=on (apps/x402-server/README.md, "Reference data").',
     );
   }
 
@@ -198,7 +170,7 @@ export async function runDemo(env: Settings, io: DemoIo, deps: DemoDeps): Promis
 
   let config: ServerConfig;
   try {
-    config = loadConfig(pairWithMockFeed(settings, deps), (path) => deps.readText(path));
+    config = loadConfig(settings, (path) => deps.readText(path));
   } catch (error) {
     return fail(io, error);
   }

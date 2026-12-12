@@ -7,6 +7,7 @@ import {
   type ChainRef,
   type Hex,
   type SignedQuote,
+  type StockSymbol,
   requireAddress,
   requireBytes32,
   requireChainRef,
@@ -59,6 +60,8 @@ export interface PaymentRequirements {
   asset: Hex;
   extra: {
     callId: Hex;
+    /** The stock the call is tagged with (its quote id carries it). Reference data only: it settles on the MOCK FEED. */
+    stock: StockSymbol;
     quote: QuoteJson;
     authorization: { validAfter: string; validBefore: string; typedData: AuthorizationTypedDataJson };
   };

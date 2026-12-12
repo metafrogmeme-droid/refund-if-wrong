@@ -1,6 +1,8 @@
 import { ChainNotAllowedError } from '@riw/adapter-base';
+import { STOCK_SYMBOLS } from '@riw/core';
 import { describe, expect, it } from 'vitest';
 import { describeGeo, describeReference, loadConfig } from '../src/config.ts';
+import { BASE_MAINNET_STOCKS } from '../src/reference/stocks.ts';
 
 const A = (n: number) => `0x${n.toString(16).padStart(40, '0')}`;
 const deployment = (chainId: number) =>
@@ -169,70 +171,65 @@ describe('describeGeo: what the operator is told at startup', () => {
 });
 
 // R2 (approved by Patrick on 7 Dec 2026, 14:47 CET): reference data read from Base mainnet, read-only, beside each
-// call. The settlement feed stays the deployment's mock feed; these settings only say which token to show beside it.
+// call. Since the stock picker (12 Dec 2026) it is shown for the stock a call is tagged with, from the built-in list of
+// verified stocks; it stays off unless REFERENCE_DATA=on. Calls still settle on the deployment's mock feed.
 describe('loadConfig: reference data (R2, Base mainnet, read-only)', () => {
   const base = { DEPLOYMENT_FILE: 'sepolia.json', ...DB, GEO_DB_PATH: 'x' };
-  const TSLA = '0xb2000000000000000000001e800a7f5189430cD0';
-  const GOOGL = '0xb2000000000000000000002D0BA3164cc74f58B7';
 
-  it('is off unless REFERENCE_TOKENS pairs a mock feed with a token', () => {
+  it('is off by default: unset, empty or off', () => {
     expect(loadConfig(base, readText)).not.toHaveProperty('reference');
-    expect(loadConfig({ ...base, REFERENCE_TOKENS: '' }, readText)).not.toHaveProperty('reference');
+    expect(loadConfig({ ...base, REFERENCE_DATA: '' }, readText)).not.toHaveProperty('reference');
+    expect(loadConfig({ ...base, REFERENCE_DATA: 'off' }, readText)).not.toHaveProperty('reference');
   });
 
-  it("pairs a mock feed of the deployment with a token on Base mainnet, read through Base's public endpoint", () => {
-    const config = loadConfig({ ...base, REFERENCE_TOKENS: ` ${A(7)}=${TSLA} ` }, readText);
-    expect(config.reference).toEqual({
-      tokens: [{ feed: A(7), token: TSLA.toLowerCase() }],
-      rpcUrl: 'https://mainnet.base.org',
-    });
+  it("on: every stock of the built-in list, read through Base's public endpoint", () => {
+    const config = loadConfig({ ...base, REFERENCE_DATA: 'on' }, readText);
+    expect(config.reference).toEqual({ stocks: BASE_MAINNET_STOCKS, rpcUrl: 'https://mainnet.base.org' });
+    expect(config.reference?.stocks.map((s) => s.stock)).toEqual([...STOCK_SYMBOLS]);
+    expect(loadConfig({ ...base, REFERENCE_DATA: ' ON ' }, readText).reference).toEqual(config.reference);
   });
 
   it('reads another https endpoint from REFERENCE_RPC_URL', () => {
-    const env = { ...base, REFERENCE_TOKENS: `${A(7)}=${TSLA}`, REFERENCE_RPC_URL: 'https://base.example/rpc' };
+    const env = { ...base, REFERENCE_DATA: 'on', REFERENCE_RPC_URL: 'https://base.example/rpc' };
     expect(loadConfig(env, readText).reference?.rpcUrl).toBe('https://base.example/rpc');
   });
 
   it.each([
-    ['an entry without "="', { REFERENCE_TOKENS: A(7) }, /REFERENCE_TOKENS: each entry is <mock feed>=<token>/],
-    ['an empty entry', { REFERENCE_TOKENS: `${A(7)}=${TSLA},` }, /REFERENCE_TOKENS: each entry is <mock feed>=<token>/],
+    ['another value', { REFERENCE_DATA: 'yes' }, /REFERENCE_DATA must be on or off/],
+    ['a list of stocks', { REFERENCE_DATA: 'NVDAc,AAPLc' }, /REFERENCE_DATA must be on or off/],
     [
-      'a malformed token',
-      { REFERENCE_TOKENS: `${A(7)}=0x1234` },
-      /REFERENCE_TOKENS: each entry is <mock feed>=<token>/,
+      "R2's REFERENCE_TOKENS, which the built-in list replaced",
+      { REFERENCE_TOKENS: `${A(7)}=0xb20000000000000000000078ee7ce2fE4908108C` },
+      /REFERENCE_TOKENS was replaced by REFERENCE_DATA=on/,
     ],
-    ['a malformed feed', { REFERENCE_TOKENS: `feed=${TSLA}` }, /REFERENCE_TOKENS: each entry is <mock feed>=<token>/],
-    ['a feed the deployment does not list', { REFERENCE_TOKENS: `${A(8)}=${TSLA}` }, /not one of the deployment's/],
-    ['the same feed twice', { REFERENCE_TOKENS: `${A(7)}=${TSLA},${A(7)}=${GOOGL}` }, /twice/],
+    [
+      'REFERENCE_TOKENS even next to REFERENCE_DATA',
+      { REFERENCE_DATA: 'on', REFERENCE_TOKENS: '0xb20000000000000000000078ee7ce2fE4908108C' },
+      /REFERENCE_TOKENS was replaced by REFERENCE_DATA=on/,
+    ],
     [
       'REFERENCE_RPC_URL over plain http',
-      { REFERENCE_TOKENS: `${A(7)}=${TSLA}`, REFERENCE_RPC_URL: 'http://mainnet.base.org' },
+      { REFERENCE_DATA: 'on', REFERENCE_RPC_URL: 'http://mainnet.base.org' },
       /REFERENCE_RPC_URL must be an https URL/,
     ],
     ['REFERENCE_RPC_URL alone', { REFERENCE_RPC_URL: 'https://mainnet.base.org' }, /REFERENCE_RPC_URL needs/],
+    [
+      'REFERENCE_RPC_URL with the data off',
+      { REFERENCE_DATA: 'off', REFERENCE_RPC_URL: 'https://mainnet.base.org' },
+      /REFERENCE_RPC_URL needs/,
+    ],
   ])('refuses %s', (_name, env, error) => {
     expect(() => loadConfig({ ...base, ...env }, readText)).toThrow(error);
   });
 });
 
 describe('describeReference: what the operator is told at startup', () => {
-  it('says whether reference data is on, and never prints the endpoint', () => {
+  it('says whether reference data is on and for how many stocks, and never prints the endpoint', () => {
     expect(describeReference(undefined)).toBe('reference data: off');
-    const one = describeReference({
-      tokens: [{ feed: A(7) as `0x${string}`, token: A(9) as `0x${string}` }],
-      rpcUrl: 'https://base.example/v2/secret',
-    });
-    expect(one).toBe(
-      'reference data (Base mainnet, read-only): 1 mock feed with a reference token; no signing key, nothing signed or sent',
+    const all = describeReference({ stocks: BASE_MAINNET_STOCKS, rpcUrl: 'https://base.example/v2/secret' });
+    expect(all).toBe(
+      'reference data (Base mainnet, read-only): 9 stocks, NVDAc by default; no signing key, nothing signed or sent',
     );
-    const two = describeReference({
-      tokens: [
-        { feed: A(7) as `0x${string}`, token: A(9) as `0x${string}` },
-        { feed: A(8) as `0x${string}`, token: A(10) as `0x${string}` },
-      ],
-      rpcUrl: 'https://base.example/v2/secret',
-    });
-    expect(two).toMatch(/: 2 mock feeds with a reference token;/);
-    expect(two).not.toContain('secret');
+    expect(all).not.toContain('secret');
   });
 });

@@ -2,7 +2,7 @@ import { domainSeparator } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { decodePayment } from '../../x402-server/src/payment.ts';
 import { checkRequirements, formatUsdc, parseRequirements, paymentHeader, walletTypedData } from '../src/wire.ts';
-import { BUYER, CALL_ID, SIGNATURE, serverRequirements } from './fixtures.ts';
+import { BUYER, CALL_ID, SIGNATURE, quoteIdFor, serverRequirements } from './fixtures.ts';
 
 describe('parseRequirements', () => {
   it('accepts the escrow-3009 entry the server sends', async () => {
@@ -17,11 +17,65 @@ describe('parseRequirements', () => {
   ])('refuses %s', (_name, body) => {
     expect(() => parseRequirements(body)).toThrow();
   });
+
+  it.each([
+    ['without', undefined],
+    ['with a number for', 7],
+  ])('refuses requirements %s the stock', async (_name, stock) => {
+    const req = await serverRequirements();
+    const extra = { ...req.extra, stock } as unknown;
+    expect(() => parseRequirements({ x402Version: 1, accepts: [{ ...req, extra }] })).toThrow(/stock/);
+  });
 });
 
 describe('checkRequirements (what the page verifies before asking the wallet to sign)', () => {
   it('finds nothing wrong with honest requirements', async () => {
-    expect(checkRequirements(await serverRequirements(), BUYER, 84532)).toEqual([]);
+    expect(checkRequirements(await serverRequirements(), BUYER, 84532, 'NVDAc')).toEqual([]);
+  });
+
+  // The stock picker (12 Dec 2026): the quote must be for the stock picked, and its quote id must carry that stock.
+  it.each([
+    ['NVDAc', true],
+    ['AAPLc', true],
+    ['METAc', true],
+    ['GOOGLc', true],
+    ['AMZNc', true],
+    ['TSLAc', true],
+    ['MSFTc', true],
+    ['SPXCc', false],
+    ['SNDKc', true],
+    ['MSTRc', true],
+  ])('%s: honest requirements for it pass is %s', async (stock, listed) => {
+    if (!listed) {
+      await expect(serverRequirements(stock as 'NVDAc')).rejects.toThrow(/unknown stock symbol/);
+      return;
+    }
+    const req = await serverRequirements(stock as 'NVDAc');
+    expect(req.extra.stock).toBe(stock);
+    expect(checkRequirements(req, BUYER, 84532, stock as 'NVDAc')).toEqual([]);
+  });
+
+  it('flags a quote for another stock than the one picked', async () => {
+    expect(checkRequirements(await serverRequirements('AAPLc'), BUYER, 84532, 'MSTRc')).toEqual([
+      'the quote is for AAPLc, not for MSTRc, the stock picked',
+    ]);
+  });
+
+  it.each([
+    ['carries another stock', quoteIdFor('METAc')],
+    ['carries no stock', `0x${'11'.repeat(32)}` as const],
+  ])('flags a quote id that %s', async (_name, quoteId) => {
+    const req = await serverRequirements('NVDAc');
+    req.extra.quote.quoteId = quoteId;
+    expect(checkRequirements(req, BUYER, 84532, 'NVDAc')).toContain('the quote id does not carry the stock NVDAc');
+  });
+
+  it('flags a stock the page does not know, without trusting the server for it', async () => {
+    const req = await serverRequirements('NVDAc');
+    req.extra.stock = 'SPXCc';
+    expect(checkRequirements(req, BUYER, 84532, 'NVDAc')).toContain(
+      'the quote is for SPXCc, not for NVDAc, the stock picked',
+    );
   });
 
   it.each([
@@ -74,7 +128,7 @@ describe('checkRequirements (what the page verifies before asking the wallet to 
       /token/,
     ],
   ])('flags %s', async (_name, tamper, account, chainId, problem) => {
-    const problems = checkRequirements(tamper(await serverRequirements()), account, chainId);
+    const problems = checkRequirements(tamper(await serverRequirements()), account, chainId, 'NVDAc');
     expect(problems.join(' ')).toMatch(problem);
   });
 });

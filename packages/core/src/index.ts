@@ -5,5 +5,6 @@ export * from './disclaimer.ts';
 export * from './rules.ts';
 export * from './seal.ts';
 export * from './stateMachine.ts';
+export * from './stock.ts';
 export * from './terms.ts';
 export * from './types.ts';

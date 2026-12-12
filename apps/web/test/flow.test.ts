@@ -2,10 +2,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Fetch } from '../src/api.ts';
 import { type Eip1193, type State, createFlow } from '../src/flow.ts';
+import { STOCK_SYMBOLS } from '../src/stocks.ts';
 import type { Requirements } from '../src/wire.ts';
-import { BUYER, CALL_ID, SIGNATURE, serverReference, serverRequirements } from './fixtures.ts';
+import { BUYER, CALL_ID, QUOTE_ID, SIGNATURE, serverReference, serverRequirements } from './fixtures.ts';
 
-const RECEIPT = { callId: CALL_ID, txHash: `0x${'44'.repeat(32)}`, status: 'Paid', buyer: BUYER };
+const RECEIPT = {
+  callId: CALL_ID,
+  txHash: `0x${'44'.repeat(32)}`,
+  status: 'Paid',
+  buyer: BUYER,
+  stock: 'NVDAc',
+  quoteId: QUOTE_ID,
+};
 const STATUS = { callId: CALL_ID, status: 'Paid', deadlines: { sealBy: '1700000600' } };
 
 function server(req: Requirements, overrides: Partial<Record<'quote' | 'pay' | 'status', [number, unknown]>> = {}) {
@@ -173,6 +181,84 @@ describe('the buy flow', () => {
       });
     },
   );
+});
+
+// The stock picker (12 Dec 2026): the call is tagged with the stock picked, NVDAc unless another is picked. The tag
+// only says which stock's reference data is shown beside the call; it settles on the MOCK FEED.
+describe('the stock picker', () => {
+  const quoteBody = (calls: ReturnType<typeof server>['calls']) =>
+    JSON.parse(calls.find((c) => c.url === '/calls/quote')?.init?.body as string) as unknown;
+
+  it('starts on NVDAc, and the quote request names the stock', async () => {
+    const { flow, srv } = await ready();
+    expect(flow.state.stock).toBe('NVDAc');
+    await flow.connect();
+    flow.setAttested(true);
+    await flow.quote();
+    expect(quoteBody(srv.calls)).toEqual({ buyer: BUYER, stock: 'NVDAc' });
+    expect(flow.state).toMatchObject({ step: 'quoted', problems: [] });
+  });
+
+  it.each([
+    ['NVDAc', true],
+    ['AAPLc', true],
+    ['METAc', true],
+    ['GOOGLc', true],
+    ['AMZNc', true],
+    ['TSLAc', true],
+    ['MSFTc', true],
+    ['SPXCc', false],
+    ['SNDKc', true],
+    ['MSTRc', true],
+  ])('%s: can be picked and quoted is %s', async (stock, listed) => {
+    const req = await serverRequirements(listed ? (stock as 'NVDAc') : 'NVDAc');
+    const { flow, srv } = await ready({ srv: server(req) });
+    await flow.connect();
+    flow.setAttested(true);
+    flow.setStock(stock);
+    if (!listed) {
+      expect(flow.state).toMatchObject({
+        stock: 'NVDAc',
+        error: `Unknown stock: pick one of ${STOCK_SYMBOLS.join(', ')}.`,
+      });
+      return;
+    }
+    expect(flow.state.stock).toBe(stock);
+    await flow.quote();
+    expect(quoteBody(srv.calls)).toEqual({ buyer: BUYER, stock });
+    expect(flow.state).toMatchObject({ step: 'quoted', problems: [] });
+    expect(flow.state.requirements?.extra.stock).toBe(stock);
+  });
+
+  it('an unknown stock sends nothing', async () => {
+    const { flow, srv } = await ready();
+    flow.setStock('XYZc');
+    expect(flow.state.stock).toBe('NVDAc');
+    expect(srv.calls).toHaveLength(0);
+  });
+
+  it('does not sign a quote for another stock than the one picked', async () => {
+    const { flow, w } = await ready({ srv: server(await serverRequirements('NVDAc')) });
+    flow.setStock('MSTRc');
+    await flow.connect();
+    flow.setAttested(true);
+    await flow.quote();
+    expect(flow.state.problems).toEqual(['the quote is for NVDAc, not for MSTRc, the stock picked']);
+    await flow.pay();
+    expect(w?.request).not.toHaveBeenCalledWith(expect.objectContaining({ method: 'eth_signTypedData_v4' }));
+  });
+
+  it('the stock is fixed once a quote is asked for', async () => {
+    const { flow } = await ready();
+    await flow.connect();
+    flow.setAttested(true);
+    await flow.quote();
+    flow.setStock('AAPLc');
+    expect(flow.state.stock).toBe('NVDAc');
+    await flow.pay();
+    flow.setStock('AAPLc');
+    expect(flow.state).toMatchObject({ step: 'paid', stock: 'NVDAc' });
+  });
 });
 
 describe('looking up a call', () => {

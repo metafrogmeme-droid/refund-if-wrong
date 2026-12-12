@@ -1,7 +1,8 @@
 // Reference data next to each call (R2, approved by Patrick on 7 Dec 2026, 14:47 CET): token metadata from Coinbase's
 // public Tokenized Stocks API and the latest value of the token's Chainlink NAV feed on Base mainnet. Read-only: GET
 // requests and eth_call, no key, no wallet, no transaction. Settlement never reads any of it: calls settle on the
-// deployment's mock feed on Base Sepolia, as before.
+// deployment's mock feed on Base Sepolia, as before. Since the stock picker (12 Dec 2026) there is one entry per stock
+// a call can be tagged with (stocks.ts), and each call shows the entry of its own stock.
 //
 // The answers are cached with the time they were read. A source that is down is asked again after REFRESH_MS at the
 // earliest, and meanwhile the cached data is shown, marked stale.
@@ -38,8 +39,8 @@ export interface ReferenceNav {
 }
 
 export interface ReferenceEntry {
-  /** The mock feed on Base Sepolia that calls settle on. */
-  feed: string;
+  /** The stock a call is tagged with (its quote id says which); the call itself settles on the MOCK FEED. */
+  stock: string;
   /** The reference token on Base mainnet; null when the API does not list it. */
   token: ReferenceToken | null;
   /** The token's Chainlink NAV feed on Base mainnet; null when it has none. */
@@ -61,8 +62,8 @@ export interface ReferenceSnapshot {
 }
 
 export interface ReferenceSettings {
-  /** Each mock feed of the deployment with the token on Base mainnet shown beside it. */
-  tokens: readonly { feed: Address; token: Address }[];
+  /** Each stock a call can be tagged with, and its token on Base mainnet (BASE_MAINNET_STOCKS). */
+  stocks: readonly { stock: string; token: Address }[];
   /** A JSON-RPC endpoint on Base mainnet (it may hold a key, so it is never shown or logged). */
   rpcUrl: string;
 }
@@ -112,7 +113,7 @@ export function createReferenceService(
   deps: ReferenceSettings & { fetch: Fetch; now: () => number; timeoutMs?: number },
 ): ReferenceService {
   const timeoutMs = deps.timeoutMs ?? TIMEOUT_MS;
-  const wanted = deps.tokens.map((t) => t.token.toLowerCase());
+  const wanted = deps.stocks.map((t) => t.token.toLowerCase());
   let api: ApiData | null = null;
   let apiFailed = false;
   let rounds = new Map<string, Round>();
@@ -158,7 +159,7 @@ export function createReferenceService(
     if (api === null) return { ...base, state: 'unavailable', fetchedAt: null, entries: [] };
     const { tokens, navFeeds, at } = api;
     const fetchedAt = isoSeconds(at);
-    const entries = deps.tokens.map(({ feed, token: address }): ReferenceEntry => {
+    const entries = deps.stocks.map(({ stock, token: address }): ReferenceEntry => {
       const key = address.toLowerCase();
       const token = tokens.get(key);
       const navFeed = navFeeds.get(key) ?? null;
@@ -167,7 +168,7 @@ export function createReferenceService(
       const chain = navFeed === null ? null : navFromChain(rounds.get(navFeed.toLowerCase()));
       const nav = roundsFailed && !apiFailed ? (navFromApi(token) ?? chain) : (chain ?? navFromApi(token));
       return {
-        feed,
+        stock,
         token:
           token === undefined
             ? null

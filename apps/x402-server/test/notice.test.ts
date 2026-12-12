@@ -158,6 +158,8 @@ const receipt = {
   terms: { amount: '1000000' } as never,
   status: 'Paid',
   statusUrl: `/calls/${CALL_ID}`,
+  stock: 'NVDAc',
+  quoteId: CALL_ID,
 } as const;
 
 const PAUSED = needsOk('the pause switch is on, so nothing is signed or relayed');

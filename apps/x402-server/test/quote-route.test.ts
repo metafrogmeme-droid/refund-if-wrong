@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { DISCLAIMER, type Hex } from '@riw/core';
+import { DISCLAIMER, type Hex, STOCK_SYMBOLS } from '@riw/core';
 import { describe, expect, it, vi } from 'vitest';
 import { ATTESTATION_HEADER, ATTESTATION_TEXT, createApp } from '../src/app.ts';
 import { parseCountryCsv } from '../src/geo/dbip.ts';
@@ -27,6 +27,8 @@ const receipt = {
   terms: { amount: '1000000' } as never,
   status: 'Paid',
   statusUrl: `/calls/${CALL_ID}`,
+  stock: 'NVDAc',
+  quoteId: CALL_ID,
 } as const;
 const paidResult: PayResult = { kind: 'paid', receipt };
 
@@ -91,7 +93,52 @@ describe('POST /calls/quote: the quote', () => {
       accepts: [requirements],
       disclaimer: DISCLAIMER,
     });
-    expect(flow.quote).toHaveBeenCalledWith(BUYER.toLowerCase());
+    expect(flow.quote).toHaveBeenCalledWith(BUYER.toLowerCase(), 'NVDAc');
+  });
+
+  // The stock picker (12 Dec 2026): the ten stocks asked for, one row each. SPXCc is not listed by Coinbase's API.
+  it.each([
+    ['NVDAc', true],
+    ['AAPLc', true],
+    ['METAc', true],
+    ['GOOGLc', true],
+    ['AMZNc', true],
+    ['TSLAc', true],
+    ['MSFTc', true],
+    ['SPXCc', false],
+    ['SNDKc', true],
+    ['MSTRc', true],
+  ])('{ buyer, stock: %s }: quoted for it is %s', async (stock, listed) => {
+    const flow = fakeFlow();
+    const res = await post(app(flow), DE, attested, JSON.stringify({ buyer: BUYER, stock }));
+    if (listed) {
+      expect(res.status).toBe(402);
+      expect(flow.quote).toHaveBeenCalledWith(BUYER.toLowerCase(), stock);
+      return;
+    }
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: 'unknown_stock',
+      detail: `pick one of: ${STOCK_SYMBOLS.join(', ')}`,
+      stocks: [...STOCK_SYMBOLS],
+    });
+    expect(flow.quote).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a made-up symbol', 'XYZc'],
+    ['the plain ticker', 'NVDA'],
+    ['lower case', 'nvdac'],
+    ['empty', ''],
+    ['a number', 7],
+    ['null', null],
+    ['a list', ['NVDAc']],
+  ])('400 unknown_stock for %s, and nothing is signed', async (_name, stock) => {
+    const flow = fakeFlow();
+    const res = await post(app(flow), DE, attested, JSON.stringify({ buyer: BUYER, stock }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: 'unknown_stock' });
+    expect(flow.quote).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -100,6 +147,8 @@ describe('POST /calls/quote: the quote', () => {
     ['no buyer', '{}'],
     ['a bad buyer', JSON.stringify({ buyer: '0x1234' })],
     ['extra fields', JSON.stringify({ buyer: BUYER, amount: 1 })],
+    ['a stock and an extra field', JSON.stringify({ buyer: BUYER, stock: 'NVDAc', amount: 1 })],
+    ['a stock without a buyer', JSON.stringify({ stock: 'NVDAc' })],
   ])('400 for %s', async (_name, body) => {
     const flow = fakeFlow();
     const res = await post(app(flow), DE, attested, body);

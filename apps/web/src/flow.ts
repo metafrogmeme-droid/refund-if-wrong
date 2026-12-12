@@ -9,6 +9,7 @@ import {
   submitPayment,
 } from './api.ts';
 import { ATTESTATION_TEXT } from './notice.ts';
+import { DEFAULT_STOCK, STOCK_SYMBOLS, type StockSymbol, isStockSymbol } from './stocks.ts';
 import { type Requirements, checkRequirements, paymentHeader, walletTypedData } from './wire.ts';
 
 /** The buyer's injected wallet (EIP-1193). The page never holds a key: the wallet signs, on the buyer's click. */
@@ -22,6 +23,8 @@ export interface State {
   attested: boolean;
   account: string | null;
   chainId: number | null;
+  /** The stock the call is tagged with (the stock picker, 12 Dec 2026). It picks the reference data shown beside it. */
+  stock: StockSymbol;
   requirements: Requirements | null;
   /** Reasons not to sign these requirements; the page does not sign while there are any. */
   problems: string[] | null;
@@ -40,6 +43,7 @@ export function initialState(): State {
     attested: false,
     account: null,
     chainId: null,
+    stock: DEFAULT_STOCK,
     requirements: null,
     problems: null,
     receipt: null,
@@ -89,6 +93,16 @@ export function createFlow(deps: FlowDeps) {
       set({ attested });
     },
 
+    /** Picks the stock the call is tagged with; only before a quote is asked for, and only one on the list. */
+    setStock(stock: string) {
+      if (state.step !== 'start' && state.step !== 'connected') return;
+      if (!isStockSymbol(stock)) {
+        set({ error: `Unknown stock: pick one of ${STOCK_SYMBOLS.join(', ')}.` });
+        return;
+      }
+      set({ stock });
+    },
+
     async connect() {
       const wallet = deps.wallet;
       if (wallet === null) {
@@ -120,13 +134,13 @@ export function createFlow(deps: FlowDeps) {
         return;
       }
       await busy(async () => {
-        const outcome = await requestQuote(deps.fetch, account);
+        const outcome = await requestQuote(deps.fetch, account, state.stock);
         switch (outcome.kind) {
           case 'quote':
             set({
               step: 'quoted',
               requirements: outcome.requirements,
-              problems: checkRequirements(outcome.requirements, account, chainId),
+              problems: checkRequirements(outcome.requirements, account, chainId, state.stock),
             });
             return;
           case 'blocked':

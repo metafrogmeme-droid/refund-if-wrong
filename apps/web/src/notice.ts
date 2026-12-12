@@ -16,6 +16,14 @@ export const REFERENCE_LABEL = 'Reference data (Base mainnet, read-only)';
 export const REFERENCE_NOTE =
   "For reference only: the call settles on its mock feed, not on this value. A NAV value is the token's total-return value, not a bid, ask or execution price. Not affiliated with or endorsed by Base, Coinbase or the issuer.";
 
+/** The stock picker (12 Dec 2026): what the stock is for, beside the picker. */
+export const STOCK_NOTE =
+  'The call is paid in test money and settles on the MOCK FEED. The stock only picks the reference data shown beside it.';
+
+/** Why a call looked up by its id shows no reference data. */
+export const LOOKUP_REFERENCE_NOTE =
+  'A call looked up by its id shows no reference data: the stock it is tagged with is in its quote id, on its receipt.';
+
 /** The DB-IP Lite country database is CC BY 4.0: pages that use it credit DB-IP. */
 export const DBIP_ATTRIBUTION = 'IP geolocation by DB-IP';
 export const DBIP_URL = 'https://db-ip.com';

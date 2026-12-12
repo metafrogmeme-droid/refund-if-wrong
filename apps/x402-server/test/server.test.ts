@@ -169,7 +169,7 @@ describe('startServer with reference data (R2, Base mainnet, read-only)', () => 
 
   it('serves GET /reference behind the gate, and asks the sources only when it is asked', async () => {
     const src = fakeSources();
-    const reference = { tokens: [{ feed: A(7), token: TSLA.token.toLowerCase() as `0x${string}` }], rpcUrl: RPC };
+    const reference = { stocks: [{ stock: 'TSLAc', token: TSLA.token.toLowerCase() as `0x${string}` }], rpcUrl: RPC };
     const server = await startServer(config(EDGE, { reference }), undefined, { fetch: src.fetch });
     running.push(server);
     expect(src.sent).toEqual([]);
@@ -180,7 +180,7 @@ describe('startServer with reference data (R2, Base mainnet, read-only)', () => 
     expect(await res.json()).toMatchObject({
       label: 'Reference data (Base mainnet, read-only)',
       state: 'fresh',
-      entries: [{ feed: A(7), token: { symbol: 'TSLAc' }, nav: { value: '371.335', from: 'eth_call' } }],
+      entries: [{ stock: 'TSLAc', token: { symbol: 'TSLAc' }, nav: { value: '371.335', from: 'eth_call' } }],
     });
     expect((await fetch(`${server.url}/reference`, { headers: { 'cf-ipcountry': 'US' } })).status).toBe(451);
   });
@@ -197,7 +197,7 @@ describe('startServer when a source does not answer, or there is no network (R3)
   const DE = { 'cf-ipcountry': 'DE' };
   const CALL = `0x${'ab'.repeat(32)}`;
   const QUICK = { timeoutMs: 200 };
-  const reference = { tokens: [{ feed: A(7), token: TSLA.token.toLowerCase() as `0x${string}` }], rpcUrl: RPC };
+  const reference = { stocks: [{ stock: 'TSLAc', token: TSLA.token.toLowerCase() as `0x${string}` }], rpcUrl: RPC };
   const timed = async (work: Promise<Response>) => {
     const started = Date.now();
     const res = await work;
@@ -270,7 +270,9 @@ describe('startServer when a source does not answer, or there is no network (R3)
     expect(await res.json()).toMatchObject({
       state: 'stale',
       fetchedAt: '2026-12-07T14:02:23Z',
-      entries: [{ feed: A(7), stale: true, token: { symbol: 'TSLAc' }, nav: { value: '371.335', from: 'eth_call' } }],
+      entries: [
+        { stock: 'TSLAc', stale: true, token: { symbol: 'TSLAc' }, nav: { value: '371.335', from: 'eth_call' } },
+      ],
     });
     expect(ms).toBeLessThan(3_000);
   });

@@ -2,7 +2,7 @@
 // stay within the brief (section 8) and the Quest's Official Rules (sections 5 and 6). Nothing here posts anything.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { DISCLAIMER } from '../packages/core/src/index.ts';
+import { DISCLAIMER, STOCK_SYMBOLS } from '../packages/core/src/index.ts';
 
 const root = new URL('..', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
@@ -557,5 +557,27 @@ describe('the decisions of 7 Dec 2026: seller key file, data folder, tunnel chec
     for (const item of ['a key file only', '`.seller/`', 'tunnel check', 'Chief submits', '"No token."']) {
       expect(decided, item).toContain(item);
     }
+  });
+});
+
+// The stock picker (12 Dec 2026): the README and the form name the nine stocks a call can be tagged with, NVDAc first,
+// and say that the call still settles on the mock feed. SPXCc could not be verified, so only the form names it, as left
+// out.
+describe('the stock lines', () => {
+  const lines = (text: string) => text.split('\n').filter((l) => STOCK_SYMBOLS.every((s) => l.includes(s)));
+
+  it.each(['README.md', 'docs/submission/form.md'])('%s names the nine stocks in one line, NVDAc first', (path) => {
+    const [line] = lines(read(path));
+    if (line === undefined) throw new Error(`${path}: no line names the nine stocks`);
+    const at = STOCK_SYMBOLS.map((s) => line.indexOf(s));
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(line).toMatch(/mock feed/i);
+    expect(line).not.toContain('SPXCc');
+  });
+
+  it('the form says SPXCc is left out, and why', () => {
+    expect(squash(read('docs/submission/form.md'))).toContain(
+      'SPXCc was asked for but is not listed there, so it is left out.',
+    );
   });
 });

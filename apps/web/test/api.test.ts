@@ -31,15 +31,23 @@ function fakeFetch(status: number, body: unknown): { fetch: Fetch; seen: Seen[] 
 const header = (seen: Seen[], name: string) => new Headers(seen[0]?.init?.headers).get(name);
 
 describe('requestQuote', () => {
-  it('posts the buyer with the attestation and returns the requirements from the 402', async () => {
-    const req = await serverRequirements();
+  it('posts the buyer and the stock with the attestation and returns the requirements from the 402', async () => {
+    const req = await serverRequirements('GOOGLc');
     const { fetch, seen } = fakeFetch(402, { x402Version: 1, error: 'payment_required', accepts: [req] });
-    expect(await requestQuote(fetch, BUYER)).toEqual({ kind: 'quote', requirements: req });
+    expect(await requestQuote(fetch, BUYER, 'GOOGLc')).toEqual({ kind: 'quote', requirements: req });
     expect(seen[0]?.url).toBe('/calls/quote');
     expect(seen[0]?.init?.method).toBe('POST');
     expect(header(seen, ATTESTATION_HEADER)).toBe(ATTESTATION_TEXT);
     expect(header(seen, 'accept')).toBe('application/json');
-    expect(JSON.parse(seen[0]?.init?.body as string)).toEqual({ buyer: BUYER });
+    expect(JSON.parse(seen[0]?.init?.body as string)).toEqual({ buyer: BUYER, stock: 'GOOGLc' });
+  });
+
+  it('maps a 400 for a stock the server does not know to an error', async () => {
+    const body = { error: 'unknown_stock', detail: 'pick one of: NVDAc', stocks: ['NVDAc'] };
+    expect(await requestQuote(fakeFetch(400, body).fetch, BUYER, 'NVDAc')).toEqual({
+      kind: 'error',
+      message: 'unknown_stock',
+    });
   });
 
   it.each([
@@ -51,12 +59,12 @@ describe('requestQuote', () => {
     [502, { error: 'chain_unavailable' }, { kind: 'error', message: 'chain_unavailable' }],
     [402, { accepts: [] }, { kind: 'error', message: 'unexpected payment requirements' }],
   ])('maps %i', async (status, body, expected) => {
-    expect(await requestQuote(fakeFetch(status, body).fetch, BUYER)).toEqual(expected);
+    expect(await requestQuote(fakeFetch(status, body).fetch, BUYER, 'NVDAc')).toEqual(expected);
   });
 
   it('reports a network failure', async () => {
     const failing: Fetch = () => Promise.reject(new TypeError('Failed to fetch'));
-    expect(await requestQuote(failing, BUYER)).toEqual({ kind: 'error', message: 'network error' });
+    expect(await requestQuote(failing, BUYER, 'NVDAc')).toEqual({ kind: 'error', message: 'network error' });
   });
 });
 
@@ -159,9 +167,11 @@ describe('parseReference: the page shows only a snapshot of the expected shape',
     entry(r, { nav: { ...r.entries[0]?.nav, ...patch } });
 
   it('takes every snapshot the server builds, unchanged', async () => {
-    for (const when of ['fresh', 'rpc down', 'stale', 'unavailable'] as const) {
-      const reference = await serverReference(when);
-      expect(parseReference(reference)).toEqual(reference);
+    for (const recording of ['r2', 'stocks'] as const) {
+      for (const when of ['fresh', 'rpc down', 'stale', 'unavailable'] as const) {
+        const reference = await serverReference(when, recording);
+        expect(parseReference(reference)).toEqual(reference);
+      }
     }
   });
 
@@ -185,7 +195,8 @@ describe('parseReference: the page shows only a snapshot of the expected shape',
     ['a time that is not text', (r) => ({ ...r, fetchedAt: 1796652143 })],
     ['entries that are not a list', (r) => ({ ...r, entries: { 0: r.entries[0] } })],
     ['an entry that is not an object', (r) => ({ ...r, entries: [null] })],
-    ['an entry without its mock feed', (r) => entry(r, { feed: undefined })],
+    ['an entry without its stock', (r) => entry(r, { stock: undefined })],
+    ['a stock that is not text', (r) => entry(r, { stock: 7 })],
     ['a token that is not an object', (r) => entry(r, { token: 'TSLAc' })],
     ['a token without an address', (r) => token(r, { address: 1 })],
     ['a token without a symbol', (r) => token(r, { symbol: undefined })],

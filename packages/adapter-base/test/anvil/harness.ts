@@ -91,15 +91,22 @@ export async function push(feed: Hex, answer: bigint): Promise<void> {
   await publicClient.waitForTransactionReceipt({ hash });
 }
 
-/** The quote signer signs a fresh quote for the buyer. */
-export async function quote(terms: CallTerms = DEFAULT_TERMS, who: Hex = buyer): Promise<SignedQuote> {
+/** The quote signer signs a fresh quote for the buyer (a random quote id unless one is given, e.g. stock-tagged). */
+export async function quote(
+  terms: CallTerms = DEFAULT_TERMS,
+  who: Hex = buyer,
+  quoteId: Hex = randomSalt(),
+): Promise<SignedQuote> {
   const expiry = (await latestTimestamp()) + 3600n;
-  return adapterFor(quoteSigner).signQuote({ buyer: who, quoteId: randomSalt(), expiry, terms });
+  return adapterFor(quoteSigner).signQuote({ buyer: who, quoteId, expiry, terms });
 }
 
 /** The buyer signs an EIP-3009 authorization and the relayer deposits it: the buyer sends no transaction. */
-export async function openCall(terms: CallTerms = DEFAULT_TERMS): Promise<{ callId: Hex; signed: SignedQuote }> {
-  const signed = await quote(terms);
+export async function openCall(
+  terms: CallTerms = DEFAULT_TERMS,
+  quoteId: Hex = randomSalt(),
+): Promise<{ callId: Hex; signed: SignedQuote }> {
+  const signed = await quote(terms, buyer, quoteId);
   await mint(buyer, terms.amount);
   const relay = adapterFor(relayer);
   const validBefore = (await latestTimestamp()) + 3600n;

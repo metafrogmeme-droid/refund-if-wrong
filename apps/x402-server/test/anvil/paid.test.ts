@@ -2,7 +2,7 @@
 // signatures by anvil's unlocked dev accounts (anvil signs; no key exists anywhere), and the escrow deployed by
 // contracts/script/Deploy.s.sol. Test USDC is the test-only mock token.
 import { escrowAbi } from '@riw/adapter-base';
-import { DEFAULT_TERMS, type Hex } from '@riw/core';
+import { DEFAULT_TERMS, type Hex, stockOfQuoteId } from '@riw/core';
 import { createWalletClient, http, parseEther } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { foundry } from 'viem/chains';
@@ -84,16 +84,16 @@ async function start(signerAccount: Hex = quoteSigner, guard?: SigningGuard): Pr
   return server;
 }
 
-function askForQuote(server: RunningServer, who: Hex = buyer): Promise<Response> {
+function askForQuote(server: RunningServer, who: Hex = buyer, stock?: string): Promise<Response> {
   return fetch(`${server.url}/calls/quote`, {
     method: 'POST',
     headers: { ...ATTESTED, 'content-type': 'application/json' },
-    body: JSON.stringify({ buyer: who }),
+    body: JSON.stringify(stock === undefined ? { buyer: who } : { buyer: who, stock }),
   });
 }
 
-async function requestQuote(server: RunningServer, who: Hex = buyer): Promise<PaymentRequirements> {
-  const res = await askForQuote(server, who);
+async function requestQuote(server: RunningServer, who: Hex = buyer, stock?: string): Promise<PaymentRequirements> {
+  const res = await askForQuote(server, who, stock);
   expect(res.status).toBe(402);
   const body = (await res.json()) as { accepts: PaymentRequirements[] };
   const [requirements] = body.accepts;
@@ -128,6 +128,20 @@ function pay(server: RunningServer, header: string, headers: Record<string, stri
 const txCount = (address: Hex) => publicClient.getTransactionCount({ address });
 
 describe('x402 escrow-3009 on anvil', () => {
+  it('a call quoted for AMZNc carries AMZNc in the quote, the receipt and the Deposited event', async () => {
+    const server = await start();
+    await mint(buyer, amount);
+    const req = await requestQuote(server, buyer, 'AMZNc');
+    expect(req.extra.stock).toBe('AMZNc');
+    expect(stockOfQuoteId(req.extra.quote.quoteId)).toBe('AMZNc');
+    const res = await pay(server, await paymentHeader(req));
+    expect(res.status).toBe(200);
+    const { receipt } = (await res.json()) as { receipt: { txHash: Hex; stock: string } };
+    expect(receipt.stock).toBe('AMZNc');
+    const deposit = await adapterFor(relayer).readDeposit(receipt.txHash);
+    expect(deposit === null ? null : stockOfQuoteId(deposit.quoteId)).toBe('AMZNc');
+  });
+
   it('quotes, then relays the buyer-signed payment, and issues the receipt only after Deposited', async () => {
     const server = await start();
     await mint(buyer, amount);
@@ -151,7 +165,13 @@ describe('x402 escrow-3009 on anvil', () => {
     const res = await pay(server, await paymentHeader(req));
     expect(res.status).toBe(200);
     const { receipt } = (await res.json()) as { receipt: { callId: Hex; txHash: Hex; status: string } };
-    expect(receipt).toMatchObject({ callId: req.extra.callId, status: 'Paid', buyer: buyer.toLowerCase() });
+    expect(receipt).toMatchObject({
+      callId: req.extra.callId,
+      status: 'Paid',
+      buyer: buyer.toLowerCase(),
+      stock: 'NVDAc',
+      quoteId: req.extra.quote.quoteId,
+    });
     expect(JSON.parse(atob(res.headers.get(PAYMENT_RESPONSE_HEADER) ?? ''))).toMatchObject({
       success: true,
       transaction: receipt.txHash,
@@ -161,6 +181,9 @@ describe('x402 escrow-3009 on anvil', () => {
     // On-chain: the escrow holds the amount for this call, and the buyer sent no transaction.
     expect(await adapterFor(relayer).readDeposit(receipt.txHash)).toMatchObject({ callId: req.extra.callId, amount });
     expect(await balanceOf(ctx.escrow)).toBe(amount);
+    // The stock tag (12 Dec 2026): no stock asked for is NVDAc, and the tag is on-chain in the Deposited event.
+    const deposit = await adapterFor(relayer).readDeposit(receipt.txHash);
+    expect(deposit === null ? null : stockOfQuoteId(deposit.quoteId)).toBe('NVDAc');
     expect(await txCount(buyer)).toBe(buyerTxsBefore);
     const status = await fetch(`${server.url}/calls/${req.extra.callId}`, { headers: DE });
     expect(await status.json()).toMatchObject({ status: 'Paid', callId: req.extra.callId });

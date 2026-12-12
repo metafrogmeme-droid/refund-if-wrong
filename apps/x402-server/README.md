@@ -103,15 +103,16 @@ Decided on 6 Dec 2026, for the demo. One throwaway key signs quotes as the escro
 |---|---|---|
 | `GET /notice` | geo | the notice, the disclaimer and how to attest |
 | `GET /calls/:callId` | geo | the call's on-chain status (see below); `404` unknown, `400` malformed id, `502` if the chain read fails (no details) |
-| `GET /reference` (with `REFERENCE_TOKENS`) | geo | the reference data snapshot (Base mainnet, read-only, see below); `502` `reference_unavailable` (no details); `404` without `REFERENCE_TOKENS` |
+| `GET /reference` (with `REFERENCE_DATA=on`) | geo | the reference data snapshot (Base mainnet, read-only, see below); `502` `reference_unavailable` (no details); `404` while it is off |
 | `GET /` and `/app/*` (with `WEB_DIR`) | geo | the buyer page and its files; `503` `page_without_notice` if the page shell fails the notice check; `404` if it is not built |
-| `POST /calls/quote` `{ "buyer": "0x..." }` | geo, attestation | `402` with the `escrow-3009` payment requirements; `503` without a key (`quotes_disabled`), while paused (`quotes_paused`) or at a cap (`quote_limit_reached`); `400` bad body; `413` over 4 KB |
+| `POST /calls/quote` `{ "buyer": "0x...", "stock": "NVDAc" }` | geo, attestation | `402` with the `escrow-3009` payment requirements for a call tagged with the stock (`NVDAc` if none is given); `400` `unknown_stock` with the list of stocks; `503` without a key (`quotes_disabled`), while paused (`quotes_paused`) or at a cap (`quote_limit_reached`); `400` bad body; `413` over 4 KB |
 | `POST /calls/quote` with `X-PAYMENT` | geo, attestation (again) | `200` with the receipt and `X-PAYMENT-RESPONSE`; `402` invalid payment (with a reason); `409` already paid; `400` malformed header; `502` chain unavailable or the deposit not confirmed; `503` while paused or above the per-quote cap (nothing was relayed) |
 
 ## The paid flow (`escrow-3009`)
 
-1. **Quote.** The server makes a fresh random quote id and signs the quote: buyer, terms (`DEFAULT_TERMS`, 1.00 test USDC) and an expiry 5 minutes ahead on the chain's clock. The demo signing key's limits are asked right before it signs. The `402` response's `extra` carries:
+1. **Quote.** The server makes a fresh quote id tagged with the stock (see "The stock tag" below) and signs the quote: buyer, terms (`DEFAULT_TERMS`, 1.00 test USDC) and an expiry 5 minutes ahead on the chain's clock. The demo signing key's limits are asked right before it signs. The `402` response's `extra` carries:
    - the call id;
+   - the stock;
    - the signed quote;
    - the EIP-3009 `ReceiveWithAuthorization` the buyer signs: test USDC, to the escrow, nonce = call id, valid until the quote's last second.
 2. **Pay.** The buyer signs that typed data (`authorizationTypedDataFromJson` rebuilds it for any EIP-712 signer) and posts again with `X-PAYMENT`: base64 JSON with the quote, the authorization window, the nonce and the signature.
@@ -119,12 +120,13 @@ Decided on 6 Dec 2026, for the demo. One throwaway key signs quotes as the escro
    - the right network;
    - the quote not expired;
    - the quote signed by this server's quote signer (recovered off-chain; the server is stateless and recognises its own quotes this way);
+   - the quote id tagged with a stock on the list (`unknown_stock` otherwise);
    - nonce = call id;
    - the authorization window open;
    - the buyer's signature valid for the buyer (EOA, verified off-chain);
    - the call not already paid.
 4. **Relay.** The demo signing key's limits are asked once more, as the last check. Then the relayer sends `depositWithAuthorization` through the Base adapter, which simulates it first. If the escrow or the token would reject it, nothing is sent and the reason comes back as `402`.
-5. **Receipt.** Issued only after the transaction's `Deposited(callId, buyer, amount)` event is read back from its on-chain receipt and matches. It is never issued from headers.
+5. **Receipt.** Issued only after the transaction's `Deposited(callId, buyer, quoteId, amount)` event is read back from its on-chain receipt and matches. It is never issued from headers. It carries the stock and the quote id.
    - **Replay:** a second payment for the same call answers `409`, and the escrow books a call id once.
 
 **The status** is built only from the escrow's on-chain record, through the Base adapter:
@@ -136,16 +138,26 @@ Decided on 6 Dec 2026, for the demo. One throwaway key signs quotes as the escro
 
 Before reveal it carries nothing that could give the call away (threat model T7). The server never holds the opening.
 
+### The stock tag (stock picker, 12 Dec 2026)
+
+Every call is tagged with one of nine tokenized stocks: `NVDAc` (the default), `AAPLc`, `METAc`, `GOOGLc`, `AMZNc`, `TSLAc`, `MSFTc`, `SNDKc`, `MSTRc` (`packages/core/src/stock.ts`). The tag only says which stock's reference data is shown beside the call. Every call still settles on the deployment's MOCK FEED.
+
+- **Where it is.** In the quote id: the symbol in ASCII in its first 8 bytes, zero-padded, then 24 random bytes. The quote signer signs it, and the escrow emits it in `Deposited`, so it is on-chain with the call. The contracts and the seal format do not change.
+- **Who checks it.** The server, before it signs a quote and before it relays a payment. The page, before the wallet signs: the quote must be for the stock picked, with that stock in its quote id. The seller agent, given the quote id from the receipt (`--quote-id`): the call id must be made from it and the call's buyer.
+- **What it does not say.** The feed and direction of the sealed call (T7).
+
 ## Reference data (R2: Base mainnet, read-only)
 
 Approved by Patrick on 7 Dec 2026 at 14:47 CET: read-only Base mainnet data, with no wallet, no signing, no transactions and no funds.
 
-- **What it shows.** Beside each call, the page shows a block labelled "Reference data (Base mainnet, read-only)". For each mock feed named in `REFERENCE_TOKENS` it gives:
-  - the tokenized stock paired with it: symbol, name, token address and multiplier, from Coinbase's Tokenized Stocks API;
+- **What it shows.** Beside each call, the page shows a block labelled "Reference data (Base mainnet, read-only)", for the stock the call is tagged with (see "The stock tag" above). It gives:
+  - the stock's token: symbol, name, token address and multiplier, from Coinbase's Tokenized Stocks API;
   - the latest value of the token's Chainlink NAV feed, with its update time, read with `eth_call`.
+- **Off unless `REFERENCE_DATA=on`.** The nine stocks and their token addresses are built in (`src/reference/stocks.ts`), checked against the API and on-chain on 12 Dec 2026 (`docs/PROVENANCE.md`). R2's `REFERENCE_TOKENS` is refused with a pointer to `REFERENCE_DATA`.
 - **Settlement does not change.** Calls settle on the deployment's MOCK FEED on Base Sepolia (synthetic prices, not market data), and the page keeps that label on the call. The escrow, the seller agent and settlement never read the reference data.
-- **Before reveal** the call's feed is hidden (T7), so the block lists every paired mock feed, the same for every call. After reveal it shows the revealed feed's pair only.
-- **Read-only.** GET requests to the API, and one JSON-RPC batch of `eth_chainId` and `eth_call` to a Base mainnet endpoint. No key, no wallet, no signature, no transaction.
+- **The same before and after reveal.** The stock tag says nothing about the sealed call's feed or direction (T7), so the block does not change at reveal.
+- **A call looked up by its id** shows no reference data: the lookup has the call id only, and the stock is in the quote id, on the receipt.
+- **Read-only.** GET requests to the API, and one JSON-RPC batch of `eth_chainId` and `eth_call` to a Base mainnet endpoint: 19 calls for the nine stocks, under the public endpoint's 25 requests a second. No key, no wallet, no signature, no transaction.
   - The module (`src/reference/`) imports nothing outside its folder: no chain library and no key loader.
   - Its JSON-RPC builder refuses every other method before anything is sent.
   - A test checks that no signing or transaction code path is reachable from it.
@@ -155,7 +167,7 @@ Approved by Patrick on 7 Dec 2026 at 14:47 CET: read-only Base mainnet data, wit
   - Nothing read yet: "unavailable", and nothing else.
 - **What the value is.** Base's documentation describes these feeds as total-return values. `nav_price` "is not a live bid/ask or execution price". Off market hours a feed holds its last value, so the update time is always shown.
 
-Sources, checked against Base's documentation on 7 Dec 2026:
+Sources, checked against Base's documentation on 7 Dec 2026 and again on 12 Dec 2026:
 
 | Source | What it gives | Documentation |
 |---|---|---|
@@ -163,7 +175,7 @@ Sources, checked against Base's documentation on 7 Dec 2026:
 | `GET https://api.coinbase.com/v1/tokenized-stocks/nav-feeds` | each token's Chainlink NAV feed address | <https://docs.base.org/sdks/tokenized-stocks/api-reference/list-nav-feed-addresses> |
 | `REFERENCE_RPC_URL`, by default `https://mainnet.base.org` (Base's public endpoint, chain 8453, rate-limited) | `decimals()` and `latestRoundData()` on each NAV feed (a Chainlink V3 aggregator, 8 decimals) | <https://docs.base.org/build-on-base/integrate-defi/list-tokenized-stocks>, <https://docs.base.org/get-started/connect-to-base> |
 
-The tests use answers of these sources recorded on 7 Dec 2026 (`test/fixtures/reference/`, with its own README), so they never reach the network.
+The tests use answers of these sources recorded on 7 Dec 2026 and, for the nine stocks, on 12 Dec 2026 (`test/fixtures/reference/`, with its own README), so they never reach the network.
 
 ## The demo (`pnpm demo`, R3)
 
@@ -171,17 +183,16 @@ The tests use answers of these sources recorded on 7 Dec 2026 (`test/fixtures/re
 
 - **Base Sepolia (84532) only.** A deployment on any other chain, a local test chain included, is blocked: "Blocked by your rule: the demo runs on Base Sepolia (84532) only".
 - **No key.** The demo never reads the demo signing key, and it does not start while `DEMO_SIGNING_KEY_FILE` or `DEMO_SIGNING_KEY` is set. Nothing is signed or sent, and quotes answer `503`. The recording runs `pnpm --filter @riw/x402-server start` with the key (`docs/DEMO.md`).
-- **Its settings:** `apps/x402-server/demo.env`, committed, with no key and no country source. It names the deployment file, the page, `127.0.0.1:8402` and `REFERENCE_TOKENS`.
+- **Its settings:** `apps/x402-server/demo.env`, committed, with no key and no country source. It names the deployment file, the page, `127.0.0.1:8402` and `REFERENCE_DATA=on`.
   - A variable set in the shell wins over it.
   - Paths are relative to the repository root.
   - It is read as plain `NAME=value` lines: nothing in it is expanded or run, and a name that holds a key is refused.
-- **The R2 reference data is on.** `demo.env` names the token shown beside the mock feed (chosen on 7 Dec 2026), and the demo pairs it with the deployment's first mock feed, the one its calls settle on.
-  - A full `<mock feed>=<token>` list in `REFERENCE_TOKENS` works too. The server's own rules for `REFERENCE_TOKENS` do not change.
+- **The R2 reference data is on.** `demo.env` sets `REFERENCE_DATA=on`: each call shows the reference data of the stock it is tagged with (NVDAc unless another is picked on the page).
   - After the deploy, the deployment file is all the demo needs (`docs/DEPLOY.md` step 6).
 - **Every missing setting at once.** Before anything starts, it checks:
   - `GEO_SOURCE`, stated, with no default, and its file or header;
   - the deployment file;
-  - `REFERENCE_TOKENS`;
+  - `REFERENCE_DATA=on`;
   - the built page.
 
   It names each one that is missing, with where it comes from, and starts nothing until they are all there.
@@ -227,7 +238,7 @@ Environment variables only. The one that can hold a key is `DEMO_SIGNING_KEY`; p
 | `DEMO_PAUSED` | unset | `1` or `true`: start paused |
 | `DEMO_PER_QUOTE_CAP` | `1` | test USDC per quote; can only be lowered |
 | `DEMO_DAILY_CAP` | `25` | test USDC of signed quotes per UTC day; can only be lowered |
-| `REFERENCE_TOKENS` | unset | R2: `<mock feed>=<token>,...`, pairing mock feeds of the deployment with tokenized stocks on Base mainnet (by address). Unset: no reference data |
+| `REFERENCE_DATA` | `off` | R2: `on` shows reference data beside each call, for the stock it is tagged with (the nine stocks are built in). Unset or `off`: no reference data. `REFERENCE_TOKENS` is refused |
 | `REFERENCE_RPC_URL` | `https://mainnet.base.org` (public, no key) | R2: a Base mainnet endpoint, `https` only, for `eth_chainId` and `eth_call`. Never printed: a URL can hold a key |
 
 `GEO_SOURCE` is required, or the server refuses to start.

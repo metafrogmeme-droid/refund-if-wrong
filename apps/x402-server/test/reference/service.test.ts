@@ -1,4 +1,5 @@
-// The reference data service (R2): the recorded sources behind a fake fetch, a fake clock, no network.
+// The reference data service (R2; by stock since the stock picker of 12 Dec 2026): the recorded sources behind a fake
+// fetch, a fake clock, no network.
 import { describe, expect, it } from 'vitest';
 import {
   type Fetch,
@@ -12,9 +13,6 @@ import {
   API,
   GOOGL,
   MAPPING,
-  MOCK_A,
-  MOCK_B,
-  MOCK_C,
   PAGE_1,
   PAGE_2,
   RECORDED_AT,
@@ -28,14 +26,14 @@ const T0 = '2026-12-07T14:02:23Z';
 const LATER = '2026-12-07T14:03:23Z';
 
 function setup(
-  tokens: readonly { feed: `0x${string}`; token: `0x${string}` }[] = MAPPING,
+  stocks: readonly { stock: string; token: `0x${string}` }[] = MAPPING,
   wrap = (f: Fetch): Fetch => f,
   timeoutMs?: number,
 ) {
   const src = fakeSources();
   const clock = { t: RECORDED_AT };
   const service = createReferenceService({
-    tokens,
+    stocks,
     rpcUrl: RPC,
     fetch: wrap(src.fetch),
     now: () => clock.t,
@@ -48,7 +46,7 @@ function setup(
 }
 
 const TSLA_ENTRY: ReferenceEntry = {
-  feed: MOCK_A,
+  stock: 'TSLAc',
   token: { address: TSLA.token, symbol: 'TSLAc', name: 'Tesla Inc.', multiplier: '1' },
   navFeed: TSLA.feed,
   nav: { value: '371.335', updatedAt: '2026-12-07T13:58:35Z', from: 'eth_call' },
@@ -56,7 +54,7 @@ const TSLA_ENTRY: ReferenceEntry = {
   stale: false,
 };
 const GOOGL_ENTRY: ReferenceEntry = {
-  feed: MOCK_B,
+  stock: 'GOOGLc',
   token: { address: GOOGL.token, symbol: 'GOOGLc', name: 'Alphabet Inc.', multiplier: '1.0003771186767842' },
   navFeed: GOOGL.feed,
   nav: { value: '289.50413625', updatedAt: '2026-12-07T11:45:00Z', from: 'eth_call' },
@@ -64,7 +62,7 @@ const GOOGL_ENTRY: ReferenceEntry = {
   stale: false,
 };
 const RKT_ENTRY: ReferenceEntry = {
-  feed: MOCK_C,
+  stock: 'RKTc',
   token: { address: RKT.token, symbol: 'RKTc', name: 'Rocket Companies, Inc.', multiplier: '1' },
   navFeed: null,
   nav: null,
@@ -73,7 +71,7 @@ const RKT_ENTRY: ReferenceEntry = {
 };
 
 describe('a fresh snapshot', () => {
-  it('puts each mock feed next to its reference token on Base mainnet, with the NAV value read on-chain', async () => {
+  it('puts each stock next to its token on Base mainnet, with the NAV value read on-chain', async () => {
     const { service } = setup();
     expect(await service.snapshot()).toEqual({
       label: 'Reference data (Base mainnet, read-only)',
@@ -272,11 +270,11 @@ describe('when a source does not answer at all: given up after the timeout', () 
   });
 });
 
-describe('mock feeds without a listed token or a NAV feed', () => {
+describe('stocks without a listed token or a NAV feed', () => {
   it('a token the API does not list: no token, and no NAV value', async () => {
     const UNLISTED = '0xb200000000000000000000c85a31389d71f3ecfb' as const;
     const { service } = setup(
-      [{ feed: MOCK_A, token: UNLISTED }],
+      [{ stock: 'TSLAc', token: UNLISTED }],
       (f) => (input, init) =>
         input.includes(`page_token=${encodeURIComponent(PAGE_2.next_page_token)}`)
           ? Promise.resolve(Response.json({ tokens: [] }))
@@ -286,7 +284,7 @@ describe('mock feeds without a listed token or a NAV feed', () => {
     expect(snap.state).toBe('fresh');
     expect(snap.entries).toEqual([
       {
-        feed: MOCK_A,
+        stock: 'TSLAc',
         token: null,
         navFeed: '0x408e44f504A7371a345F03a73dDC96A4b48e8aa7',
         nav: null,
@@ -297,7 +295,7 @@ describe('mock feeds without a listed token or a NAV feed', () => {
   });
 
   it('a listed token without a NAV feed sends no eth_call for it', async () => {
-    const { service, src } = setup([{ feed: MOCK_C, token: RKT.token.toLowerCase() as `0x${string}` }]);
+    const { service, src } = setup([{ stock: 'RKTc', token: RKT.token.toLowerCase() as `0x${string}` }]);
     expect((await service.snapshot()).entries).toEqual([RKT_ENTRY]);
     expect(src.sent.filter((s) => s.method === 'POST')).toHaveLength(0);
   });
