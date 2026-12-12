@@ -2,7 +2,16 @@ import { existsSync, mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseDeployment } from '@riw/adapter-base';
-import { DEFAULT_TERMS, DISCLAIMER, DOWN, type EscrowView, type Hex, type TxRef } from '@riw/core';
+import {
+  DEFAULT_TERMS,
+  DISCLAIMER,
+  DOWN,
+  type EscrowView,
+  type Hex,
+  type TxRef,
+  deriveCallId,
+  stockQuoteId,
+} from '@riw/core';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { describe, expect, it, vi } from 'vitest';
 import { fakeRpc } from '../../x402-server/test/fixtures/rpc.ts';
@@ -10,11 +19,14 @@ import type { SellerReads, SellerWrites } from '../src/agent.ts';
 import { type CliDeps, USAGE, defaultCliDeps, runCli } from '../src/cli.ts';
 import { createFileOpeningStore } from '../src/store.ts';
 
-const CALL_ID: Hex = `0x${'ab'.repeat(32)}`;
 const ESCROW: Hex = '0x00000000000000000000000000000000000000e5';
 const SELLER: Hex = '0x00000000000000000000000000000000000000aa';
 const FEED: Hex = '0x00000000000000000000000000000000000000fe';
 const A = (n: number) => `0x${n.toString(16).padStart(40, '0')}`;
+// The receipt's quote id carries the call's stock; the agent is given it with --quote-id and checks it is this call's.
+const QUOTE_ID = stockQuoteId('MSTRc', new Uint8Array(24).fill(0x11));
+const CALL_ID = deriveCallId({ chainId: 84532n, escrow: ESCROW, buyer: A(0xbb) as Hex, quoteId: QUOTE_ID });
+const QUOTE = ['--quote-id', QUOTE_ID] as const;
 
 const deploymentJson = JSON.stringify({
   chainId: 84532,
@@ -70,9 +82,9 @@ describe('runCli', () => {
 
   it('seal (dry run): prints only the public seal, keeps the opening in the dry-run store', async () => {
     const h = harness({ ...base, status: 'Paid' });
-    expect(await h.run('seal', CALL_ID)).toBe(0);
+    expect(await h.run('seal', CALL_ID, ...QUOTE)).toBe(0);
     const result = parse(h.out);
-    expect(result).toMatchObject({ kind: 'sealed', dryRun: true, tx: null, callId: CALL_ID });
+    expect(result).toMatchObject({ kind: 'sealed', dryRun: true, tx: null, callId: CALL_ID, stock: 'MSTRc' });
     expect(typeof result.commitment).toBe('string');
     expect(readdirSync(join(h.root, 'dry-run'))).toEqual([`${CALL_ID}.json`]);
     expect(existsSync(join(h.root, 'openings'))).toBe(false);
@@ -89,14 +101,14 @@ describe('runCli', () => {
 
   it('seal --feed --direction picks the call explicitly', async () => {
     const h = harness({ ...base, status: 'Paid' });
-    expect(await h.run('seal', CALL_ID, '--feed', FEED, '--direction', 'down')).toBe(0);
+    expect(await h.run('seal', CALL_ID, ...QUOTE, '--feed', FEED, '--direction', 'down')).toBe(0);
     const stored = await createFileOpeningStore(join(h.root, 'dry-run')).load(CALL_ID);
     expect(stored?.opening).toMatchObject({ feed: FEED, direction: DOWN });
   });
 
   it('reveal (dry run) after the target time shows the call, never the salt', async () => {
     const h = harness({ ...base, status: 'Paid' });
-    await h.run('seal', CALL_ID);
+    await h.run('seal', CALL_ID, ...QUOTE);
     const sealed = parse(h.out);
     h.out.length = 0;
     h.state.view = { ...base, status: 'Sealed', commitment: sealed.commitment as Hex, sealedAt: 1_005n };
@@ -104,7 +116,7 @@ describe('runCli', () => {
     // Same store: point the second run at the first run's state directory.
     const out: string[] = [];
     const code = await runCli(
-      ['reveal', CALL_ID],
+      ['reveal', CALL_ID, ...QUOTE],
       { DEPLOYMENT_FILE: 'x', SELLER_STATE_DIR: h.root },
       { out: (l) => out.push(l), err: () => undefined },
       { readText: () => deploymentJson, makeChain: later.makeChain },
@@ -125,23 +137,41 @@ describe('runCli', () => {
       plaintext: { feed: FEED, direction: DOWN },
       revealedAt: 3_000n,
     });
-    expect(await h.run('settle', CALL_ID)).toBe(0);
+    expect(await h.run('settle', CALL_ID, ...QUOTE)).toBe(0);
     expect(parse(h.out)).toMatchObject({ kind: 'waiting', preview: { status: 'unprovable', reason: 'NoRounds' } });
+  });
+
+  it("seal with a quote id that is not this call's: skipped, nothing stored", async () => {
+    const h = harness({ ...base, status: 'Paid' });
+    const other = stockQuoteId('MSTRc', new Uint8Array(24).fill(0x22));
+    expect(await h.run('seal', CALL_ID, '--quote-id', other)).toBe(0);
+    expect(parse(h.out)).toEqual({ kind: 'skipped', reason: 'quote_id_not_for_call' });
+    expect(existsSync(join(h.root, 'dry-run'))).toBe(false);
+  });
+
+  it('the usage asks for the quote id from the receipt', () => {
+    expect(USAGE).toMatch(/--quote-id <quoteId>/);
+    expect(USAGE).toMatch(/receipt/);
   });
 
   it('prints the disclaimer on every run', async () => {
     const h = harness({ ...base, status: 'Paid' });
-    await h.run('seal', CALL_ID);
+    await h.run('seal', CALL_ID, ...QUOTE);
     expect(h.err).toContain(DISCLAIMER);
   });
 
   it.each([
     [['seal'], /call id/],
     [['seal', '0x1234'], /call id/],
-    [['seal', CALL_ID, '--direction', 'sideways'], /direction/],
-    [['seal', CALL_ID, '--feed', '0x12'], /feed/],
+    [['seal', CALL_ID, ...QUOTE, '--direction', 'sideways'], /direction/],
+    [['seal', CALL_ID, ...QUOTE, '--feed', '0x12'], /feed/],
     [['launch', CALL_ID], /unknown command/],
-    [['seal', CALL_ID, '--nope'], /Unknown option|unknown/i],
+    [['seal', CALL_ID], /--quote-id/],
+    [['reveal', CALL_ID], /--quote-id/],
+    [['settle', CALL_ID], /--quote-id/],
+    [['seal', CALL_ID, '--quote-id', '0x1234'], /--quote-id/],
+    [['seal', CALL_ID, '--quote-id', 'NVDAc'], /--quote-id/],
+    [['seal', CALL_ID, ...QUOTE, '--nope'], /Unknown option|unknown/i],
   ])('exits 1 for %j', async (argv, message) => {
     const h = harness({ ...base, status: 'Paid' });
     expect(await h.run(...argv)).toBe(1);
@@ -153,7 +183,7 @@ describe('runCli', () => {
     const err: string[] = [];
     expect(
       await runCli(
-        ['seal', CALL_ID],
+        ['seal', CALL_ID, ...QUOTE],
         {},
         { out: () => undefined, err: (l) => err.push(l) },
         {
@@ -178,7 +208,7 @@ describe('runCli', () => {
     const errors: string[] = [];
     expect(
       await runCli(
-        ['seal', CALL_ID],
+        ['seal', CALL_ID, ...QUOTE],
         { DEPLOYMENT_FILE: 'x', SELLER_STATE_DIR: broken.root },
         {
           out: () => undefined,
@@ -196,7 +226,7 @@ describe('runCli', () => {
     const quiet: string[] = [];
     expect(
       await runCli(
-        ['seal', CALL_ID],
+        ['seal', CALL_ID, ...QUOTE],
         { DEPLOYMENT_FILE: 'x', SELLER_STATE_DIR: broken.root },
         { out: () => undefined, err: (l) => quiet.push(l) },
         {
@@ -302,7 +332,7 @@ describe('runCli: live mode (Base Sepolia only, off by default)', () => {
 
   it('is off by default: without --live nothing is sent, and the seller key is not even read', async () => {
     const h = live(paidToKey);
-    expect(await h.run('seal', CALL_ID)).toBe(0);
+    expect(await h.run('seal', CALL_ID, ...QUOTE)).toBe(0);
     expect(parse(h.out)).toMatchObject({ kind: 'sealed', dryRun: true, tx: null });
     expect(h.readText).not.toHaveBeenCalledWith(KEY_FILE);
     expect(h.makeChain.mock.calls[0]?.[2]).toBeUndefined();
@@ -314,14 +344,14 @@ describe('runCli: live mode (Base Sepolia only, off by default)', () => {
 
   it('a dry run sends nothing even when the chain access could send', async () => {
     const h = live(paidToKey, { withWallet: 'always' });
-    expect(await h.run('seal', CALL_ID)).toBe(0);
+    expect(await h.run('seal', CALL_ID, ...QUOTE)).toBe(0);
     expect(parse(h.out)).toMatchObject({ kind: 'sealed', dryRun: true, tx: null });
     expect(h.writes.seal).not.toHaveBeenCalled();
   });
 
   it('seals on Base Sepolia with the seller key: the opening goes to the live store first, then the seal is sent', async () => {
     const h = live(paidToKey);
-    expect(await h.run('seal', CALL_ID, '--live')).toBe(0);
+    expect(await h.run('seal', CALL_ID, ...QUOTE, '--live')).toBe(0);
     const result = parse(h.out);
     expect(result).toMatchObject({ kind: 'sealed', dryRun: false, tx: TX });
     expect(h.writes.seal).toHaveBeenCalledTimes(1);
@@ -337,12 +367,12 @@ describe('runCli: live mode (Base Sepolia only, off by default)', () => {
 
   it('reveals live from the live store once the target time has come', async () => {
     const h = live(paidToKey);
-    expect(await h.run('seal', CALL_ID, '--live')).toBe(0);
+    expect(await h.run('seal', CALL_ID, ...QUOTE, '--live')).toBe(0);
     const sealed = parse(h.out);
     h.out.length = 0;
     h.state.view = { ...paidToKey, status: 'Sealed', commitment: sealed.commitment as Hex, sealedAt: 1_005n };
     h.state.now = 1_005n + DEFAULT_TERMS.horizon;
-    expect(await h.run('reveal', CALL_ID, '--live')).toBe(0);
+    expect(await h.run('reveal', CALL_ID, ...QUOTE, '--live')).toBe(0);
     expect(parse(h.out)).toMatchObject({ kind: 'revealed', dryRun: false, tx: TX });
     expect(h.writes.reveal).toHaveBeenCalledTimes(1);
     expect(h.printed()).not.toMatch(/"salt"/);
@@ -350,7 +380,7 @@ describe('runCli: live mode (Base Sepolia only, off by default)', () => {
 
   it('refuses a local test chain before the key is read: live mode runs on Base Sepolia (84532) only', async () => {
     const h = live(paidToKey, { chainId: 31337 });
-    expect(await h.run('seal', CALL_ID, '--live')).toBe(2);
+    expect(await h.run('seal', CALL_ID, ...QUOTE, '--live')).toBe(2);
     expect(h.err).toContain(
       'Blocked by your rule: live mode runs on Base Sepolia (84532) only, not on chain 31337. Nothing was sent.',
     );
@@ -361,7 +391,7 @@ describe('runCli: live mode (Base Sepolia only, off by default)', () => {
 
   it('never gets as far as a mainnet deployment: the deployment file itself is refused', async () => {
     const h = live(paidToKey, { chainId: 8453 });
-    expect(await h.run('seal', CALL_ID, '--live')).toBe(1);
+    expect(await h.run('seal', CALL_ID, ...QUOTE, '--live')).toBe(1);
     expect(h.err.join('\n')).toMatch(/chain 8453 is not allowed/);
     expect(h.readText).not.toHaveBeenCalledWith(KEY_FILE);
     expect(h.makeChain).not.toHaveBeenCalled();
@@ -371,7 +401,7 @@ describe('runCli: live mode (Base Sepolia only, off by default)', () => {
     'refuses an RPC that answers for chain %i, whatever the deployment file says',
     async (chainId) => {
       const h = live(paidToKey, { rpcChainId: chainId });
-      expect(await h.run('seal', CALL_ID, '--live')).toBe(2);
+      expect(await h.run('seal', CALL_ID, ...QUOTE, '--live')).toBe(2);
       expect(h.err).toContain(
         `Blocked by your rule: live mode runs on Base Sepolia (84532) only, not on chain ${chainId}. Nothing was sent.`,
       );
@@ -385,14 +415,14 @@ describe('runCli: live mode (Base Sepolia only, off by default)', () => {
       shortMessage: 'HTTP request failed.',
     });
     const h = live(paidToKey, { rpcChainId: failure });
-    expect(await h.run('seal', CALL_ID, '--live')).toBe(1);
+    expect(await h.run('seal', CALL_ID, ...QUOTE, '--live')).toBe(1);
     expect(h.err.join('\n')).toMatch(/the RPC did not give its chain id, so the seller key is not used/);
     expect(h.printed()).not.toContain('secret');
     expect(h.makeChain).not.toHaveBeenCalled();
 
     // Without a way to ask the RPC at all, live mode stops the same way.
     const unasked = live(paidToKey, { rpcChainId: null });
-    expect(await unasked.run('seal', CALL_ID, '--live')).toBe(1);
+    expect(await unasked.run('seal', CALL_ID, ...QUOTE, '--live')).toBe(1);
     expect(unasked.err.join('\n')).toMatch(/the RPC did not give its chain id/);
     expect(unasked.makeChain).not.toHaveBeenCalled();
   });
@@ -400,7 +430,7 @@ describe('runCli: live mode (Base Sepolia only, off by default)', () => {
   it("refuses a key that is not the escrow's seller, before anything is sent", async () => {
     const other = A(0xaa) as Hex;
     const h = live(paidToKey, { seller: other });
-    expect(await h.run('seal', CALL_ID, '--live')).toBe(1);
+    expect(await h.run('seal', CALL_ID, ...QUOTE, '--live')).toBe(1);
     expect(h.err.join('\n')).toMatch(/not the escrow's seller/);
     expect(h.rpcChainId).not.toHaveBeenCalled();
     expect(h.makeChain).not.toHaveBeenCalled();
@@ -409,14 +439,14 @@ describe('runCli: live mode (Base Sepolia only, off by default)', () => {
 
   it('needs the seller key: --live without SELLER_KEY_FILE sends nothing', async () => {
     const h = live(paidToKey, { env: { SELLER_KEY_FILE: '' } });
-    expect(await h.run('seal', CALL_ID, '--live')).toBe(1);
+    expect(await h.run('seal', CALL_ID, ...QUOTE, '--live')).toBe(1);
     expect(h.err.join('\n')).toMatch(/live mode needs the seller key: set SELLER_KEY_FILE/);
     expect(h.makeChain).not.toHaveBeenCalled();
   });
 
   it('refuses the variable SELLER_KEY, even next to a key file: the key comes from a key file only', async () => {
     const h = live(paidToKey, { env: { SELLER_KEY } });
-    expect(await h.run('seal', CALL_ID, '--live')).toBe(1);
+    expect(await h.run('seal', CALL_ID, ...QUOTE, '--live')).toBe(1);
     expect(h.err.join('\n')).toMatch(/SELLER_KEY is not read: the seller key comes from a key file only/);
     expect(h.readText).not.toHaveBeenCalledWith(KEY_FILE);
     expect(h.rpcChainId).not.toHaveBeenCalled();
@@ -426,14 +456,14 @@ describe('runCli: live mode (Base Sepolia only, off by default)', () => {
 
   it('refuses a key file that other users of the machine can read', async () => {
     const h = live(paidToKey, { keyMode: 0o644 });
-    expect(await h.run('seal', CALL_ID, '--live')).toBe(1);
+    expect(await h.run('seal', CALL_ID, ...QUOTE, '--live')).toBe(1);
     expect(h.err.join('\n')).toMatch(/chmod 600/);
     expect(h.makeChain).not.toHaveBeenCalled();
   });
 
   it('stops when the chain access has no wallet: a live step is never run as a dry run', async () => {
     const h = live(paidToKey, { withWallet: false });
-    expect(await h.run('seal', CALL_ID, '--live')).toBe(1);
+    expect(await h.run('seal', CALL_ID, ...QUOTE, '--live')).toBe(1);
     expect(h.err.join('\n')).toMatch(/no wallet/);
     expect(existsSync(join(h.root, 'openings'))).toBe(false);
   });
@@ -465,14 +495,24 @@ describe('runCli: live mode (Base Sepolia only, off by default)', () => {
 describe('runCli: the seller key is never printed (decided on 7 Dec 2026: never committed or logged)', () => {
   it.each<[string, EscrowView | null, LiveOptions, string[]]>([
     ['address', null, {}, ['address']],
-    ['a live seal', paidToKey, {}, ['seal', CALL_ID, '--live']],
-    ['a dry run with the key file set', paidToKey, {}, ['seal', CALL_ID]],
-    ["a key that is not the escrow's seller", paidToKey, { seller: A(0xaa) as Hex }, ['seal', CALL_ID, '--live']],
-    ['an RPC on another chain', paidToKey, { rpcChainId: 31337 }, ['seal', CALL_ID, '--live']],
-    ['an RPC that gives no chain id', paidToKey, { rpcChainId: new Error('down') }, ['seal', CALL_ID, '--live']],
-    ['a key file others can read', paidToKey, { keyMode: 0o644 }, ['seal', CALL_ID, '--live']],
-    ['a chain access with no wallet', paidToKey, { withWallet: false }, ['seal', CALL_ID, '--live']],
-    ['the variable SELLER_KEY', paidToKey, { env: { SELLER_KEY } }, ['seal', CALL_ID, '--live']],
+    ['a live seal', paidToKey, {}, ['seal', CALL_ID, ...QUOTE, '--live']],
+    ['a dry run with the key file set', paidToKey, {}, ['seal', CALL_ID, ...QUOTE]],
+    [
+      "a key that is not the escrow's seller",
+      paidToKey,
+      { seller: A(0xaa) as Hex },
+      ['seal', CALL_ID, ...QUOTE, '--live'],
+    ],
+    ['an RPC on another chain', paidToKey, { rpcChainId: 31337 }, ['seal', CALL_ID, ...QUOTE, '--live']],
+    [
+      'an RPC that gives no chain id',
+      paidToKey,
+      { rpcChainId: new Error('down') },
+      ['seal', CALL_ID, ...QUOTE, '--live'],
+    ],
+    ['a key file others can read', paidToKey, { keyMode: 0o644 }, ['seal', CALL_ID, ...QUOTE, '--live']],
+    ['a chain access with no wallet', paidToKey, { withWallet: false }, ['seal', CALL_ID, ...QUOTE, '--live']],
+    ['the variable SELLER_KEY', paidToKey, { env: { SELLER_KEY } }, ['seal', CALL_ID, ...QUOTE, '--live']],
     [
       'the variable SELLER_KEY in upper case, for address',
       null,
@@ -494,7 +534,7 @@ describe('runCli: where the openings are kept', () => {
     const repoRoot = mkdtempSync(join(tmpdir(), 'riw-repo-'));
     const h = harness({ ...base, status: 'Paid' });
     const code = await runCli(
-      ['seal', CALL_ID],
+      ['seal', CALL_ID, ...QUOTE],
       { DEPLOYMENT_FILE: 'x' },
       { out: () => undefined, err: () => undefined },
       { readText: () => deploymentJson, makeChain: h.makeChain, repoRoot },

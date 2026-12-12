@@ -17,6 +17,17 @@ export const API_ERROR_400 = load('api-error-400.json');
 export const RPC_REQUEST = load('rpc-request.json') as { id: number; method: string; params: unknown[] }[];
 export const RPC_RESPONSE = load('rpc-response.json') as { id: number; result: string }[];
 
+/** The stock picker's nine stocks, recorded on 12 Dec 2026 (fixtures/reference/README.md). */
+export const STOCKS_PAGE = load('tokens-stocks.json') as { tokens: Record<string, unknown>[] };
+export const STOCKS_RPC_REQUEST = load('stocks-rpc-request.json') as {
+  id: number;
+  method: string;
+  params: unknown[];
+}[];
+export const STOCKS_RPC_RESPONSE = load('stocks-rpc-response.json') as { id: number; result: string }[];
+/** When the stocks' eth_call batch was recorded: 12 Dec 2026, 10:11:41 UTC (the API page at 10:05:47 UTC). */
+export const STOCKS_RECORDED_AT = Date.parse('2026-12-12T10:11:41Z');
+
 /** When the fixtures were recorded: 7 Dec 2026, 14:02:23 UTC. */
 export const RECORDED_AT = Date.parse('2026-12-07T14:02:23Z');
 
@@ -32,15 +43,11 @@ export const GOOGL = {
 /** Listed, with no NAV feed. */
 export const RKT = { token: '0xb200000000000000000000000D3176ee4af1102d' } as const;
 
-/** Mock feeds of a Base Sepolia deployment (synthetic addresses: nothing is deployed). */
-export const MOCK_A = '0x00000000000000000000000000000000000000fe';
-export const MOCK_B = '0x00000000000000000000000000000000000000fd';
-export const MOCK_C = '0x00000000000000000000000000000000000000fc';
-
+/** Stocks shown with the R2 recording. RKTc is not in the stock picker: the service shows whatever it is given. */
 export const MAPPING = [
-  { feed: MOCK_A, token: TSLA.token.toLowerCase() as `0x${string}` },
-  { feed: MOCK_B, token: GOOGL.token.toLowerCase() as `0x${string}` },
-  { feed: MOCK_C, token: RKT.token.toLowerCase() as `0x${string}` },
+  { stock: 'TSLAc', token: TSLA.token.toLowerCase() as `0x${string}` },
+  { stock: 'GOOGLc', token: GOOGL.token.toLowerCase() as `0x${string}` },
+  { stock: 'RKTc', token: RKT.token.toLowerCase() as `0x${string}` },
 ] as const;
 
 export interface Sent {
@@ -64,22 +71,29 @@ export interface FakeSources {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
-/** The recorded eth_call results, by `to` and `data`. */
-const RESULTS = new Map(
-  RPC_REQUEST.flatMap((req) => {
-    const res = RPC_RESPONSE.find((r) => r.id === req.id);
-    const call = req.params[0] as { to?: string; data?: string } | undefined;
-    return req.method === 'eth_call' && res !== undefined && call?.to !== undefined && call.data !== undefined
-      ? [[`${call.to.toLowerCase()}:${call.data}`, res.result] as const]
-      : [];
-  }),
-);
+/** A recording's eth_call results, by `to` and `data`. */
+const results = (
+  request: { id: number; method: string; params: unknown[] }[],
+  response: { id: number; result: string }[],
+) =>
+  new Map(
+    request.flatMap((req) => {
+      const res = response.find((r) => r.id === req.id);
+      const call = req.params[0] as { to?: string; data?: string } | undefined;
+      return req.method === 'eth_call' && res !== undefined && call?.to !== undefined && call.data !== undefined
+        ? [[`${call.to.toLowerCase()}:${call.data}`, res.result] as const]
+        : [];
+    }),
+  );
 
 /**
- * The Coinbase API and the Base RPC as recorded. Unknown API paths answer like the API's 404; an eth_call the
- * recording does not hold answers a JSON-RPC error.
+ * The Coinbase API and the Base RPC as recorded: R2's recording of 7 Dec 2026 (two pages), or the stock picker's of
+ * 12 Dec 2026 (one page with the nine stocks). Unknown API paths answer like the API's 404; an eth_call the recording
+ * does not hold answers a JSON-RPC error.
  */
-export function fakeSources(): FakeSources {
+export function fakeSources(recording: 'r2' | 'stocks' = 'r2'): FakeSources {
+  const RESULTS =
+    recording === 'stocks' ? results(STOCKS_RPC_REQUEST, STOCKS_RPC_RESPONSE) : results(RPC_REQUEST, RPC_RESPONSE);
   const sent: Sent[] = [];
   let api: Source = 'up';
   let rpc: Source = 'up';
@@ -119,6 +133,7 @@ export function fakeSources(): FakeSources {
           if (url.pathname === '/v1/tokenized-stocks/nav-feeds') return json(NAV_FEEDS);
           if (url.pathname !== '/v1/tokenized-stocks') return json({ code: 5, message: 'not found' }, 404);
           const token = url.searchParams.get('page_token');
+          if (recording === 'stocks') return token === null ? json(STOCKS_PAGE) : json(API_ERROR_400, 400);
           if (token === null) return json(PAGE_1);
           if (token === PAGE_1.next_page_token) return json(PAGE_2);
           return json(API_ERROR_400, 400);

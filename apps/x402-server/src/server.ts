@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { LOCAL_CHAIN_ID, caip2, createBaseAdapter, escrowAbi, quoteTypedData } from '@riw/adapter-base';
-import { DEFAULT_TERMS, type Hex, randomSalt } from '@riw/core';
+import { DEFAULT_TERMS, type Hex, newStockQuoteId } from '@riw/core';
 import { type Account, type Chain, type Transport, type WalletClient, createPublicClient, http } from 'viem';
 import { baseSepolia, foundry } from 'viem/chains';
 import { createApp } from './app.ts';
@@ -125,7 +125,7 @@ export async function startServer(
       quoteTtl: QUOTE_TTL,
       signer: wallets.quoteSigner,
       now: async () => (await publicClient.getBlock({ blockTag: 'latest' })).timestamp,
-      newQuoteId: randomSalt,
+      newQuoteId: newStockQuoteId,
       ...(wallets.guard === undefined ? {} : { guard: wallets.guard }),
     });
   }
@@ -135,7 +135,7 @@ export async function startServer(
     settings === undefined
       ? undefined
       : createReferenceService({
-          tokens: settings.tokens,
+          stocks: settings.stocks,
           rpcUrl: settings.rpcUrl,
           fetch: options.fetch ?? fetch,
           now: options.now ?? Date.now,

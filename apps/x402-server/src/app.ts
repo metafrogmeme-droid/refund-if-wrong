@@ -1,4 +1,14 @@
-import { type ChainRef, DISCLAIMER, type EscrowView, type Hex, NO_US_NOTICE, requireAddress } from '@riw/core';
+import {
+  type ChainRef,
+  DEFAULT_STOCK,
+  DISCLAIMER,
+  type EscrowView,
+  type Hex,
+  NO_US_NOTICE,
+  STOCK_SYMBOLS,
+  isStockSymbol,
+  requireAddress,
+} from '@riw/core';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type Context, Hono } from 'hono';
@@ -47,12 +57,19 @@ const notice = { notice: NO_US_NOTICE, disclaimer: DISCLAIMER } as const;
 const MAX_QUOTE_BODY = 4096;
 
 /** The quote request body: exactly `{ "buyer": "0x..." }`. */
-function parseQuoteRequest(text: string): Hex {
+/**
+ * `{ buyer }` or `{ buyer, stock }` and nothing else. The stock is checked by the route (unknown_stock); without one the
+ * call is tagged with the default stock, NVDAc (the stock picker, 12 Dec 2026).
+ */
+function parseQuoteRequest(text: string): { buyer: Hex; stock: unknown } {
   const value: unknown = JSON.parse(text);
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('expected an object');
   const keys = Object.keys(value);
-  if (keys.length !== 1 || keys[0] !== 'buyer') throw new Error('expected exactly { buyer }');
-  return requireAddress((value as { buyer: unknown }).buyer, 'buyer');
+  if (!keys.includes('buyer') || keys.some((k) => k !== 'buyer' && k !== 'stock')) {
+    throw new Error('expected { buyer } or { buyer, stock }');
+  }
+  const body = value as { buyer: unknown; stock?: unknown };
+  return { buyer: requireAddress(body.buyer, 'buyer'), stock: 'stock' in body ? body.stock : DEFAULT_STOCK };
 }
 const attestation = { header: ATTESTATION_HEADER, value: ATTESTATION_TEXT } as const;
 
@@ -222,14 +239,21 @@ export function createApp(deps: AppDeps): Hono<{ Bindings: Bindings }> {
         }
       }
 
-      let buyer: Hex;
+      let request: { buyer: Hex; stock: unknown };
       try {
-        buyer = parseQuoteRequest(await c.req.text());
+        request = parseQuoteRequest(await c.req.text());
       } catch {
-        return c.json({ error: 'bad_request', detail: 'send JSON { "buyer": "0x..." }' }, 400);
+        return c.json({ error: 'bad_request', detail: 'send JSON { "buyer": "0x...", "stock": "NVDAc" }' }, 400);
+      }
+      const { buyer, stock } = request;
+      if (!isStockSymbol(stock)) {
+        return c.json(
+          { error: 'unknown_stock', detail: `pick one of: ${STOCK_SYMBOLS.join(', ')}`, stocks: [...STOCK_SYMBOLS] },
+          400,
+        );
       }
       try {
-        const { requirements } = await paid.quote(buyer);
+        const { requirements } = await paid.quote(buyer, stock);
         return c.json(
           { x402Version: X402_VERSION, error: 'payment_required', accepts: [requirements], ...notice },
           402,

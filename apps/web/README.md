@@ -6,6 +6,7 @@ The buyer page (M7). It lets a buyer:
 - see the notices;
 - attest "I am not a US person";
 - connect a wallet;
+- pick the stock the call is tagged with (NVDAc by default; 12 Dec 2026);
 - get a quote (HTTP 402);
 - let the wallet sign the EIP-3009 authorization and pay through the x402 server;
 - follow any call's status up to its settlement;
@@ -20,7 +21,9 @@ The buyer page (M7). It lets a buyer:
 - **Before asking the wallet to sign,** the page checks the 402 requirements and refuses to sign if anything differs:
   - the authorization must be for the connected account and chain;
   - it must pay exactly the quoted amount of the quoted token to the escrow;
-  - its nonce must be the call id.
+  - its nonce must be the call id;
+  - the quote must be for the stock picked, with that stock in its quote id.
+- **The stock picker** lists the nine stocks by symbol only, before a quote is asked for. The stock only picks the reference data shown beside the call: the call is paid in test money and settles on the MOCK FEED. `src/stocks.ts` copies the core's list and its quote id tag, and a test keeps them identical.
 - **Every screen shows the notices:**
   - the no-US notice;
   - the verbatim disclaimer;
@@ -28,9 +31,10 @@ The buyer page (M7). It lets a buyer:
   - the DB-IP credit that the CC BY 4.0 licence requires.
 
   The static `index.html` shows them too, before any script runs. The server serves it only if it passes the no-US notice check (`apps/x402-server/src/noticeCheck.ts`), and a test runs the same check on every step of the flow.
-- **Reference data (R2)** comes from the server's `GET /reference`; the browser calls no other site. Beside a call the page shows the tokenized stock paired with its mock feed, the NAV value and its update time:
+- **Reference data (R2)** comes from the server's `GET /reference`; the browser calls no other site. Beside a call the page shows the stock it is tagged with (from its receipt), its token, the NAV value and its update time:
   - the call keeps its MOCK FEED label, and the block says that the call settles on its mock feed, not on this value;
-  - before reveal it lists every paired mock feed, the same for every call, so the call's feed stays hidden (T7);
+  - the block is the same before and after reveal: the stock says nothing about the call's feed or direction (T7);
+  - a call looked up by its id shows none, and says why: the stock is in its quote id, on its receipt;
   - cached data is marked STALE with the time it was read. If the page cannot reach the server, it keeps the last data it had, marked stale too.
 - **Hardening:**
   - every value from outside is HTML-escaped before rendering;
@@ -45,6 +49,7 @@ The buyer page (M7). It lets a buyer:
 | `src/flow.ts` | the buy flow's state and steps (injected `fetch` and wallet) |
 | `src/view.ts` | renders a state to escaped HTML; plain-words settlement results |
 | `src/notice.ts` | the notice texts; a test checks them against `packages/core` |
+| `src/stocks.ts` | the stock list and the quote id's stock tag; a test checks them against `packages/core` |
 | `src/main.ts` | binds the page's events to the flow (the only untested file: wiring only) |
 
 ## Tests
@@ -55,6 +60,7 @@ The buyer page (M7). It lets a buyer:
 - **the API mapping;**
 - **the whole flow with a fake server and wallet,** including refusing to sign mismatched requirements, a rejected signature and the server's `503`, whatever its reason (no key, paused or at a limit);
 - **the renderer:** notices on every screen, the server's no-US notice check on every step, escaping, and every settlement text;
-- **the reference data,** with snapshots the server's own code builds from the recorded answers of its sources: its label, its place beside a call, the hidden feed before reveal, the stale and unavailable states, and escaping.
+- **the stock picker,** one row for each of the ten stocks asked for (SPXCc, which could not be verified, is refused);
+- **the reference data,** with snapshots the server's own code builds from the recorded answers of its sources: its label, its place beside a call, each stock's own entry, the same block before and after reveal, the stale and unavailable states, and escaping.
 
 The root claims test also scans `src/` and `index.html` for banned claims. CI fails below 80% line coverage in `src/`.

@@ -1,7 +1,18 @@
 // The paid flow with fakes for the chain and for signature checks: no key and no signer exist in these tests.
 // Real EIP-712 signatures (by anvil dev accounts) are exercised in test/anvil/paid.test.ts.
 import { AdapterError, receiveAuthorizationTypedData } from '@riw/adapter-base';
-import { DEFAULT_TERMS, type DepositAuth, type Hex, ONE_USDC, type SignedQuote, deriveCallId } from '@riw/core';
+import {
+  DEFAULT_TERMS,
+  type DepositAuth,
+  type Hex,
+  ONE_USDC,
+  STOCK_SYMBOLS,
+  type SignedQuote,
+  type StockSymbol,
+  deriveCallId,
+  stockOfQuoteId,
+  stockQuoteId,
+} from '@riw/core';
 import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_LIMITS,
@@ -19,7 +30,8 @@ const ESCROW: Hex = '0x00000000000000000000000000000000000000e5';
 const USDC: Hex = '0x036cbd53842c5426634e7929541ec2318f3dcf7e';
 const SIGNER: Hex = '0x00000000000000000000000000000000000000aa';
 const BUYER: Hex = '0x00000000000000000000000000000000000000bb';
-const QUOTE_ID: Hex = `0x${'11'.repeat(32)}`;
+/** A quote id tagged with the default stock, NVDAc (the stock picker, 12 Dec 2026), then 24 bytes of 0x11. */
+const QUOTE_ID: Hex = stockQuoteId('NVDAc', new Uint8Array(24).fill(0x11));
 const QUOTE_SIG: Hex = `0x${'22'.repeat(64)}1b`;
 const BUYER_SIG: Hex = `0x${'33'.repeat(64)}1c`;
 const TX: Hex = `0x${'44'.repeat(32)}`;
@@ -93,7 +105,7 @@ describe('quote', () => {
   it('signs a fresh quote and returns escrow-3009 payment requirements', async () => {
     const sign = vi.fn(() => Promise.resolve(QUOTE_SIG));
     const flow = createPaidFlow(deps(fakeAdapter().adapter, { signer: { address: SIGNER, sign } }));
-    const { requirements, callId } = await flow.quote(BUYER);
+    const { requirements, callId } = await flow.quote(BUYER, 'NVDAc');
     expect(sign).toHaveBeenCalledWith({ buyer: BUYER, quoteId: QUOTE_ID, expiry: NOW + 300n, terms: DEFAULT_TERMS });
     expect(callId).toBe(CALL_ID);
     expect(requirements).toMatchObject({
@@ -119,6 +131,35 @@ describe('quote', () => {
       },
     });
     expect(requirements.description).toMatch(/test USDC/);
+  });
+
+  it('tags the quote id with the stock the buyer picked, and says so in the requirements', async () => {
+    const newQuoteId = vi.fn((stock: StockSymbol) => stockQuoteId(stock, new Uint8Array(24).fill(0x11)));
+    const flow = createPaidFlow(deps(fakeAdapter().adapter, { newQuoteId }));
+    const { requirements } = await flow.quote(BUYER, 'AMZNc');
+    expect(newQuoteId).toHaveBeenCalledWith('AMZNc');
+    expect(stockOfQuoteId(requirements.extra.quote.quoteId)).toBe('AMZNc');
+    expect(requirements.extra.stock).toBe('AMZNc');
+    expect(requirements.description).toBe(
+      'One sealed call tagged AMZNc, paid into the escrow in test USDC (testnet demo). It settles on the MOCK FEED. Refunded unless it hits.',
+    );
+  });
+
+  it.each(STOCK_SYMBOLS.map((s) => [s]))('%s: the signed quote id carries the stock', async (stock) => {
+    const sign = vi.fn(() => Promise.resolve(QUOTE_SIG));
+    const newQuoteId = (picked: StockSymbol) => stockQuoteId(picked, new Uint8Array(24).fill(0x22));
+    const flow = createPaidFlow(deps(fakeAdapter().adapter, { signer: { address: SIGNER, sign }, newQuoteId }));
+    const { requirements } = await flow.quote(BUYER, stock);
+    expect(requirements.extra.stock).toBe(stock);
+    expect(stockOfQuoteId(requirements.extra.quote.quoteId)).toBe(stock);
+    expect(sign).toHaveBeenCalledWith(expect.objectContaining({ quoteId: requirements.extra.quote.quoteId }));
+  });
+
+  it('signs nothing when the quote id does not carry the stock picked', async () => {
+    const sign = vi.fn(() => Promise.resolve(QUOTE_SIG));
+    const flow = createPaidFlow(deps(fakeAdapter().adapter, { signer: { address: SIGNER, sign } }));
+    await expect(flow.quote(BUYER, 'METAc')).rejects.toThrow('the quote id does not carry the stock METAc');
+    expect(sign).not.toHaveBeenCalled();
   });
 });
 
@@ -156,8 +197,41 @@ describe('pay', () => {
         },
         status: 'Paid',
         statusUrl: `/calls/${CALL_ID}`,
+        stock: 'NVDAc',
+        quoteId: QUOTE_ID,
       },
     });
+  });
+
+  it('tags the receipt with the stock of the quote id this server signed, not anything the buyer adds', async () => {
+    const quoteId = stockQuoteId('MSTRc', new Uint8Array(24).fill(0x11));
+    const callId = deriveCallId({ chainId: 84532n, escrow: ESCROW, buyer: BUYER, quoteId });
+    const { adapter } = fakeAdapter({
+      readDeposit: () => Promise.resolve({ callId, buyer: BUYER, quoteId, amount: DEFAULT_TERMS.amount }),
+    });
+    const result = await createPaidFlow(deps(adapter)).pay(
+      payment({
+        quote: { ...signedQuote, quoteId },
+        authorization: { validAfter: 0n, validBefore: NOW + 301n, nonce: callId },
+      }),
+    );
+    expect(result).toMatchObject({ kind: 'paid', receipt: { callId, stock: 'MSTRc', quoteId } });
+  });
+
+  it.each([
+    ['an untagged quote id', `0x${'11'.repeat(32)}`],
+    ['the tag of a stock left out (SPXCc)', `0x5350584363000000${'11'.repeat(24)}`],
+  ])('relays nothing for %s, even one this server signed: unknown_stock', async (_name, quoteId) => {
+    const callId = deriveCallId({ chainId: 84532n, escrow: ESCROW, buyer: BUYER, quoteId: quoteId as Hex });
+    const { adapter, deposit } = fakeAdapter();
+    const result = await createPaidFlow(deps(adapter)).pay(
+      payment({
+        quote: { ...signedQuote, quoteId: quoteId as Hex },
+        authorization: { validAfter: 0n, validBefore: NOW + 301n, nonce: callId },
+      }),
+    );
+    expect(result).toEqual({ kind: 'invalid', reason: 'unknown_stock' });
+    expect(deposit).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -258,14 +332,14 @@ describe('with the signing guard', () => {
   it('quote: asks the guard for the quoted amount, once, and then signs', async () => {
     const { flow, sign, guard } = guarded();
     const admitQuote = vi.spyOn(guard, 'admitQuote');
-    await flow.quote(BUYER);
+    await flow.quote(BUYER, 'NVDAc');
     expect(admitQuote).toHaveBeenCalledExactlyOnceWith(DEFAULT_TERMS.amount);
     expect(sign).toHaveBeenCalledOnce();
   });
 
   it('quote: signs nothing while the pause switch is on', async () => {
     const { flow, sign } = guarded(DEFAULT_LIMITS, () => true);
-    const refused = flow.quote(BUYER);
+    const refused = flow.quote(BUYER, 'NVDAc');
     await expect(refused).rejects.toBeInstanceOf(RefusedError);
     await expect(refused).rejects.toThrow('Needs your OK: the pause switch is on, so nothing is signed or relayed');
     expect(sign).not.toHaveBeenCalled();
@@ -273,7 +347,7 @@ describe('with the signing guard', () => {
 
   it('quote: signs nothing above the per-quote cap', async () => {
     const { flow, sign } = guarded({ perQuoteCap: ONE_USDC - 1n, dailyCap: 25n * ONE_USDC });
-    await expect(flow.quote(BUYER)).rejects.toThrow(
+    await expect(flow.quote(BUYER, 'NVDAc')).rejects.toThrow(
       'Blocked by your rule: 1.00 test USDC is above the per-quote cap of 0.999999 test USDC',
     );
     expect(sign).not.toHaveBeenCalled();
@@ -281,9 +355,9 @@ describe('with the signing guard', () => {
 
   it("quote: stops signing once the day's total is used up", async () => {
     const { flow, sign } = guarded({ perQuoteCap: ONE_USDC, dailyCap: 2n * ONE_USDC });
-    await flow.quote(BUYER);
-    await flow.quote(BUYER);
-    const refused = flow.quote(BUYER);
+    await flow.quote(BUYER, 'NVDAc');
+    await flow.quote(BUYER, 'NVDAc');
+    const refused = flow.quote(BUYER, 'NVDAc');
     await expect(refused).rejects.toBeInstanceOf(RefusedError);
     await expect(refused).rejects.toThrow(/^Blocked by your rule: .*daily cap of 2\.00 test USDC/);
     expect(sign).toHaveBeenCalledTimes(2);
@@ -299,9 +373,9 @@ describe('with the signing guard', () => {
       clock: () => 0,
     });
     const flow = createPaidFlow(deps(adapter, { now, guard }));
-    await expect(flow.quote(BUYER)).rejects.toThrow('rpc down');
-    await expect(flow.quote(BUYER)).resolves.toMatchObject({ callId: CALL_ID });
-    await expect(flow.quote(BUYER)).rejects.toBeInstanceOf(RefusedError);
+    await expect(flow.quote(BUYER, 'NVDAc')).rejects.toThrow('rpc down');
+    await expect(flow.quote(BUYER, 'NVDAc')).resolves.toMatchObject({ callId: CALL_ID });
+    await expect(flow.quote(BUYER, 'NVDAc')).rejects.toBeInstanceOf(RefusedError);
   });
 
   it('pay: relays nothing while the pause switch is on, even a quote this server signed', async () => {
@@ -321,8 +395,8 @@ describe('with the signing guard', () => {
 
   it("pay: relaying a quote uses up none of the day's total (the quote was counted when it was signed)", async () => {
     const { flow, deposit } = guarded({ perQuoteCap: ONE_USDC, dailyCap: ONE_USDC });
-    await flow.quote(BUYER);
-    await expect(flow.quote(BUYER)).rejects.toBeInstanceOf(RefusedError);
+    await flow.quote(BUYER, 'NVDAc');
+    await expect(flow.quote(BUYER, 'NVDAc')).rejects.toBeInstanceOf(RefusedError);
     expect(await flow.pay(payment())).toMatchObject({ kind: 'paid' });
     expect(await flow.pay(payment())).toMatchObject({ kind: 'paid' });
     expect(deposit).toHaveBeenCalledTimes(2);

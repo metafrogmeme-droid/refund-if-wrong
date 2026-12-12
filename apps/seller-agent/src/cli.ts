@@ -45,7 +45,7 @@ export interface CliDeps {
   repoRoot?: string;
 }
 
-export const USAGE = `seller-agent <command> [callId] [options]
+export const USAGE = `seller-agent <command> [callId] --quote-id <quoteId> [options]
 
 Testnet demo seller agent. DRY RUN by default: it reads the chain and keeps openings in
 <SELLER_STATE_DIR>/dry-run, but sends nothing. It never trades.
@@ -54,10 +54,14 @@ Commands:
   seal <callId>     pick the call, store its opening (0600), print the public seal
   reveal <callId>   check the stored opening against the on-chain commitment and reveal it
   settle <callId>   find the round proofs and preview (or send) the settlement
+                    Each needs --quote-id: the call's quote id, on its receipt. It carries the stock the call is
+                    tagged with (reference data only; the call settles on the MOCK FEED), and is checked against the
+                    call id and the call's buyer before anything else.
   address           print the seller key's address (to fund it with test ETH); reads no chain
   help              this text
 
 Options:
+  --quote-id <quoteId>    the call's quote id from its receipt (0x + 64 hex digits); required for seal, reveal, settle
   --feed <address>        call this allowlisted feed (default: the first one)
   --direction up|down     call this direction (default: demo coin flip from the CSPRNG)
   --live                  send the step on Base Sepolia (84532) with the seller key; off by default
@@ -184,6 +188,7 @@ export async function runCli(
       strict: true,
       options: {
         live: { type: 'boolean' },
+        'quote-id': { type: 'string' },
         feed: { type: 'string' },
         direction: { type: 'string' },
         help: { type: 'boolean', short: 'h' },
@@ -203,6 +208,10 @@ export async function runCli(
     if (!COMMANDS.some((c) => c === command)) throw new UsageError(`unknown command "${command}"`);
     const callId = positionals[1];
     if (callId === undefined || !CALL_ID.test(callId)) throw new UsageError('expected a call id (0x + 64 hex digits)');
+    const quoteId = values['quote-id'];
+    if (quoteId === undefined || !CALL_ID.test(quoteId)) {
+      throw new UsageError("expected --quote-id <quoteId>: the quote id on the call's receipt (0x + 64 hex digits)");
+    }
 
     const deploymentFile = env.DEPLOYMENT_FILE;
     if (deploymentFile === undefined || deploymentFile === '') {
@@ -238,12 +247,13 @@ export async function runCli(
     };
 
     const id = callId as Hex;
+    const quote = quoteId as Hex;
     const result =
       command === 'seal' && strategy !== undefined
-        ? await sealCall(agent, id, strategy)
+        ? await sealCall(agent, id, strategy, quote)
         : command === 'reveal'
-          ? await revealCall(agent, id)
-          : await settleCall(agent, id);
+          ? await revealCall(agent, id, quote)
+          : await settleCall(agent, id, quote);
     io.out(json(result));
     return 0;
   } catch (error) {

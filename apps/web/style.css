@@ -25,7 +25,8 @@ header {
   font-weight: 600;
 }
 
-.attest {
+.attest,
+.stock {
   display: block;
   margin: 0.75rem 0;
 }

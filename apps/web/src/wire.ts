@@ -1,5 +1,6 @@
 // The escrow-3009 messages, browser side: read the 402 requirements, check them, hand the EIP-712 authorization to the
 // buyer's wallet, and build the X-PAYMENT header. Mirrors apps/x402-server/src/payment.ts (tests check both agree).
+import { type StockSymbol, stockOfQuoteId } from './stocks.ts';
 
 export type Hex = `0x${string}`;
 
@@ -30,6 +31,8 @@ export interface Requirements {
   asset: Hex;
   extra: {
     callId: Hex;
+    /** The stock the server says the call is tagged with; checked against the stock picked and the quote id. */
+    stock: string;
     quote: QuoteJson;
     authorization: { validAfter: string; validBefore: string; typedData: TypedDataJson };
   };
@@ -57,6 +60,7 @@ export function parseRequirements(body: unknown): Requirements {
   if (!isObject(extra.quote) || !isObject(extra.authorization) || !isObject(extra.authorization.typedData)) {
     throw new Error('malformed escrow-3009 payment requirements');
   }
+  if (typeof extra.stock !== 'string') throw new Error('malformed escrow-3009 payment requirements: stock');
   for (const key of ['network', 'maxAmountRequired', 'payTo', 'asset']) {
     if (typeof entry[key] !== 'string') throw new Error(`malformed escrow-3009 payment requirements: ${key}`);
   }
@@ -68,9 +72,14 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 /**
  * What must hold before the page asks the wallet to sign. Every entry is a reason not to sign: the authorization must
  * be for this account and chain, pay exactly the quoted amount of the quoted token to the escrow, and use the call id
- * as its nonce.
+ * as its nonce; and the quote must be for the stock picked, with that stock in its quote id.
  */
-export function checkRequirements(req: Requirements, account: string, walletChainId: number): string[] {
+export function checkRequirements(
+  req: Requirements,
+  account: string,
+  walletChainId: number,
+  stock: StockSymbol,
+): string[] {
   const problems: string[] = [];
   const td = req.extra.authorization.typedData;
   if (req.scheme !== SCHEME) problems.push('unknown payment scheme');
@@ -86,6 +95,11 @@ export function checkRequirements(req: Requirements, account: string, walletChai
   if (td.message.value !== req.maxAmountRequired) problems.push('the amount differs from the quoted amount');
   if (!same(td.message.nonce, req.extra.callId)) problems.push('the authorization nonce is not the call id');
   if (!same(td.domain.verifyingContract, req.asset)) problems.push('the token is not the quoted asset');
+  if (req.extra.stock !== stock)
+    problems.push(`the quote is for ${req.extra.stock}, not for ${stock}, the stock picked`);
+  else if (stockOfQuoteId(req.extra.quote.quoteId) !== stock) {
+    problems.push(`the quote id does not carry the stock ${stock}`);
+  }
   return problems;
 }
 

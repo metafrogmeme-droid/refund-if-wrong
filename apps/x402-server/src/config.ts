@@ -2,6 +2,7 @@ import { BASE_SEPOLIA_PUBLIC_RPC, type Deployment, LOCAL_CHAIN_ID, parseDeployme
 import { EDGE_HEADERS, type EdgeHeader } from './geo/resolve.ts';
 import { BASE_PUBLIC_RPC } from './reference/chainlink.ts';
 import type { ReferenceSettings } from './reference/service.ts';
+import { BASE_MAINNET_STOCKS } from './reference/stocks.ts';
 
 /** The country sources a host can state in GEO_SOURCE. There is no value that switches the geo gate off. */
 export const GEO_SOURCES = ['ip-database', 'edge-header'] as const;
@@ -73,42 +74,37 @@ export function describeGeo(geo: GeoConfig): string {
   return `country source: ${source}, ${proxies}; US persons and unknown locations get 451`;
 }
 
-const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
-const ENTRY = 'REFERENCE_TOKENS: each entry is <mock feed>=<token>, two addresses, comma-separated';
-
 /**
- * R2 (approved on 7 Dec 2026, read-only): REFERENCE_TOKENS pairs mock feeds of the deployment with tokenized stocks on
- * Base mainnet, e.g. `0x<mock feed>=0x<token>,...`. Calls still settle on the mock feed: this only says which token's
- * reference data is shown beside it. REFERENCE_RPC_URL is a Base mainnet endpoint (default: Base's public one).
+ * R2 (approved on 7 Dec 2026, read-only), with the stock picker (12 Dec 2026): REFERENCE_DATA=on shows reference data
+ * beside each call, for the stock the call is tagged with, from the built-in list of stocks and their tokens on Base
+ * mainnet (reference/stocks.ts). Off unless set. Calls still settle on the mock feed. REFERENCE_RPC_URL is a Base
+ * mainnet endpoint (default: Base's public one).
  */
-function loadReference(env: Record<string, string | undefined>, deployment: Deployment): ReferenceSettings | undefined {
-  const list = (env.REFERENCE_TOKENS ?? '').trim();
-  const rpc = env.REFERENCE_RPC_URL ?? '';
-  if (list === '') {
-    if (rpc !== '')
-      throw new Error('REFERENCE_RPC_URL needs REFERENCE_TOKENS (the mock feeds to show reference data for)');
-    return undefined;
+function loadReference(env: Record<string, string | undefined>): ReferenceSettings | undefined {
+  if ((env.REFERENCE_TOKENS ?? '') !== '') {
+    throw new Error(
+      'REFERENCE_TOKENS was replaced by REFERENCE_DATA=on: the stocks and their token addresses are built in (apps/x402-server/README.md, "Reference data")',
+    );
   }
-  const mockFeeds = new Set(deployment.feeds.map((f) => f.address.toLowerCase()));
-  const tokens: { feed: `0x${string}`; token: `0x${string}` }[] = [];
-  for (const entry of list.split(',')) {
-    const [feed = '', token = '', ...rest] = entry.trim().split('=');
-    if (rest.length > 0 || !ADDRESS.test(feed) || !ADDRESS.test(token)) throw new Error(ENTRY);
-    const key = feed.toLowerCase() as `0x${string}`;
-    if (!mockFeeds.has(key)) throw new Error(`REFERENCE_TOKENS: ${feed} is not one of the deployment's mock feeds`);
-    if (tokens.some((t) => t.feed === key)) throw new Error(`REFERENCE_TOKENS: the mock feed ${feed} is listed twice`);
-    tokens.push({ feed: key, token: token.toLowerCase() as `0x${string}` });
+  const value = (env.REFERENCE_DATA ?? '').trim().toLowerCase();
+  if (value !== '' && value !== 'on' && value !== 'off')
+    throw new Error('REFERENCE_DATA must be on or off (unset: off)');
+  const rpc = env.REFERENCE_RPC_URL ?? '';
+  if (value !== 'on') {
+    if (rpc !== '') throw new Error('REFERENCE_RPC_URL needs REFERENCE_DATA=on');
+    return undefined;
   }
   const rpcUrl = rpc === '' ? BASE_PUBLIC_RPC : rpc;
   if (!/^https:\/\/[^\s/]+/.test(rpcUrl)) throw new Error('REFERENCE_RPC_URL must be an https URL');
-  return { tokens, rpcUrl };
+  return { stocks: BASE_MAINNET_STOCKS, rpcUrl };
 }
 
 /** One line for the operator at startup. Never the endpoint: its URL can hold an API key. */
 export function describeReference(reference: ReferenceSettings | undefined): string {
   if (reference === undefined) return 'reference data: off';
-  const n = reference.tokens.length;
-  return `reference data (Base mainnet, read-only): ${n} mock ${n === 1 ? 'feed' : 'feeds'} with a reference token; no signing key, nothing signed or sent`;
+  const n = reference.stocks.length;
+  const first = reference.stocks[0]?.stock ?? '-';
+  return `reference data (Base mainnet, read-only): ${String(n)} ${n === 1 ? 'stock' : 'stocks'}, ${first} by default; no signing key, nothing signed or sent`;
 }
 
 /**
@@ -131,7 +127,7 @@ export function loadConfig(env: Record<string, string | undefined>, readText: (p
         ? 'http://127.0.0.1:8545'
         : BASE_SEPOLIA_PUBLIC_RPC;
   if (!/^https?:\/\//.test(rpcUrl)) throw new Error('RPC_URL must be an http(s) URL');
-  const reference = loadReference(env, deployment);
+  const reference = loadReference(env);
 
   return {
     host: env.HOST !== undefined && env.HOST !== '' ? env.HOST : '127.0.0.1',

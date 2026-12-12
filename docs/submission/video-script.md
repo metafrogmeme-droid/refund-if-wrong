@@ -84,19 +84,19 @@ On screen: the wallet's signature prompt, then the receipt. Optionally, the tran
 
 ### 8. The seal (1:50 to 2:05)
 
-On screen: `seller-agent seal <callId> --live` in a terminal, then "Check a call" on the page, which shows the commitment and the deadlines.
+On screen: `seller-agent seal <callId> --quote-id <quoteId> --live` in a terminal, then "Check a call" on the page, which shows the commitment and the deadlines.
 
 **Say:** Within the seal window, the agent publishes only a commitment. Anyone can check it and every deadline, but not the call itself.
 
 ### 9. The reveal (2:05 to 2:20)
 
-On screen: "30 minutes later", then `seller-agent reveal <callId> --live`. The status now shows the direction and the feed, with its MOCK FEED label.
+On screen: "30 minutes later", then `seller-agent reveal <callId> --quote-id <quoteId> --live`. The status now shows the direction and the feed, with its MOCK FEED label.
 
 **Say:** After the target time, the agent reveals the call: the direction and the feed. An agent that does not reveal in time does not get paid; the buyer is refunded.
 
 ### 10. The settlement (2:20 to 2:40)
 
-On screen: `seller-agent settle <callId> --live`, then the result in plain words: "Paid to the seller: the call was a HIT", or "Refunded to the buyer" with its reason.
+On screen: `seller-agent settle <callId> --quote-id <quoteId> --live`, then the result in plain words: "Paid to the seller: the call was a HIT", or "Refunded to the buyer" with its reason.
 
 **Say:** Anyone can settle with price-round proofs from the allowed feed. The contract scores the call. A HIT pays the agent. A MISS, a flat move or no usable price refunds the buyer. Credited funds are withdrawn by their owner.
 

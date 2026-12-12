@@ -27,7 +27,7 @@ const get = (deps: Partial<AppDeps>, from = DE, init: RequestInit = {}) =>
   app(deps).request('/reference', init, { incoming: { socket: { remoteAddress: from } } });
 
 const recorded = () =>
-  createReferenceService({ tokens: MAPPING, rpcUrl: RPC, fetch: fakeSources().fetch, now: () => RECORDED_AT });
+  createReferenceService({ stocks: MAPPING, rpcUrl: RPC, fetch: fakeSources().fetch, now: () => RECORDED_AT });
 
 describe('GET /reference', () => {
   it('answers the snapshot as JSON, with the notice and the disclaimer', async () => {
@@ -40,6 +40,7 @@ describe('GET /reference', () => {
     expect(body).toEqual(await reference.snapshot());
     expect(body).toMatchObject({ label: 'Reference data (Base mainnet, read-only)', chainId: 8453, state: 'fresh' });
     expect(body.entries.map((e) => e.token?.symbol)).toEqual(['TSLAc', 'GOOGLc', 'RKTc']);
+    expect(body.entries.map((e) => e.stock)).toEqual(['TSLAc', 'GOOGLc', 'RKTc']);
   });
 
   it('is not there when no reference data is configured', async () => {

@@ -5,7 +5,7 @@
 import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DEFAULT_TERMS, type Hex, UP, randomSalt } from '@riw/core';
+import { DEFAULT_TERMS, type Hex, type StockSymbol, UP, newStockQuoteId, randomSalt } from '@riw/core';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { describe, expect, it } from 'vitest';
 import {
@@ -33,6 +33,12 @@ isolate();
 const PRICE = 100_00000000n;
 const now = async () => (await publicClient.getBlock()).timestamp;
 
+/** A paid call whose quote id carries the stock, as the x402 server's quotes do (core/stock.ts). */
+async function openTagged(stock: StockSymbol = 'NVDAc'): Promise<{ callId: Hex; quoteId: Hex }> {
+  const { callId, signed } = await openCall(DEFAULT_TERMS, newStockQuoteId(stock));
+  return { callId, quoteId: signed.quoteId };
+}
+
 function agent(live: boolean): AgentDeps {
   const sellerAdapter = adapterFor(seller);
   return {
@@ -46,27 +52,33 @@ function agent(live: boolean): AgentDeps {
 
 describe('seller agent on anvil', () => {
   it('seals, reveals and settles a paid call end to end; the outcome matches the preview', async () => {
-    const { callId } = await openCall();
+    const { callId, quoteId } = await openTagged('TSLAc');
     const deps = agent(true);
 
-    const sealed = await sealCall(deps, callId, fixedStrategy({ feed: feedA, direction: UP }));
+    const sealed = await sealCall(deps, callId, fixedStrategy({ feed: feedA, direction: UP }), quoteId);
     if (sealed.kind !== 'sealed') throw new Error(`not sealed: ${sealed.reason}`);
+    expect(sealed.stock).toBe('TSLAc');
     expect(sealed.tx?.chain).toBe('eip155:31337');
     const view = await adapterFor(relayer).getEscrow(callId);
     expect(view).toMatchObject({ status: 'Sealed', commitment: sealed.commitment });
     expect(statSync(join(deps.store.dir, `${callId}.json`)).mode & 0o777).toBe(0o600);
 
     await push(feedA, PRICE); // entry: first round after the seal
-    expect(await revealCall(deps, callId)).toMatchObject({ kind: 'skipped', reason: 'too_early' });
+    expect(await revealCall(deps, callId, quoteId)).toMatchObject({ kind: 'skipped', reason: 'too_early' });
     await warp(DEFAULT_TERMS.horizon);
     await push(feedA, PRICE + PRICE / 100n); // exit: +1%, synthetic
 
-    expect(await revealCall(deps, callId)).toMatchObject({
+    expect(await revealCall(deps, callId, quoteId)).toMatchObject({
       kind: 'revealed',
       dryRun: false,
       plaintext: { feed: feedA, direction: 'UP' },
     });
-    expect(await settleCall(deps, callId)).toMatchObject({ kind: 'settled', outcome: 'HIT', payee: 'seller' });
+    expect(await settleCall(deps, callId, quoteId)).toMatchObject({
+      kind: 'settled',
+      stock: 'TSLAc',
+      outcome: 'HIT',
+      payee: 'seller',
+    });
     expect(await adapterFor(relayer).getEscrow(callId)).toMatchObject({
       status: 'Settled',
       settlement: 'PaidToSeller',
@@ -75,8 +87,8 @@ describe('seller agent on anvil', () => {
   });
 
   it('dry run: stores the opening but leaves the call untouched on-chain', async () => {
-    const { callId } = await openCall();
-    expect(await sealCall(agent(false), callId, fixedStrategy({ feed: feedA, direction: UP }))).toMatchObject({
+    const { callId, quoteId } = await openTagged();
+    expect(await sealCall(agent(false), callId, fixedStrategy({ feed: feedA, direction: UP }), quoteId)).toMatchObject({
       kind: 'sealed',
       dryRun: true,
       tx: null,
@@ -85,7 +97,7 @@ describe('seller agent on anvil', () => {
   });
 
   it('after a crash between storing and sealing, the next run seals with the stored opening', async () => {
-    const { callId } = await openCall();
+    const { callId, quoteId } = await openTagged();
     const deps = agent(true);
     const stored = {
       chainId: 31337n,
@@ -97,16 +109,18 @@ describe('seller agent on anvil', () => {
       salt: randomSalt(),
     } as const;
     await deps.store.save('eip155:31337', stored);
-    const sealed = await sealCall(deps, callId, fixedStrategy({ feed: feedA, direction: 2 }));
+    const sealed = await sealCall(deps, callId, fixedStrategy({ feed: feedA, direction: 2 }), quoteId);
     expect(sealed).toMatchObject({ kind: 'sealed', reusedOpening: true });
     await warp(DEFAULT_TERMS.horizon);
-    expect(await revealCall(deps, callId)).toMatchObject({ kind: 'revealed', plaintext: { direction: 'UP' } });
+    expect(await revealCall(deps, callId, quoteId)).toMatchObject({ kind: 'revealed', plaintext: { direction: 'UP' } });
   });
 
   it('a wallet that is not the seller cannot seal: the escrow rejects it in the simulation, nothing is sent', async () => {
-    const { callId } = await openCall();
+    const { callId, quoteId } = await openTagged();
     const deps = { ...agent(true), writes: adapterFor(relayer) };
-    await expect(sealCall(deps, callId, fixedStrategy({ feed: feedA, direction: UP }))).rejects.toThrow(/NotSeller/);
+    await expect(sealCall(deps, callId, fixedStrategy({ feed: feedA, direction: UP }), quoteId)).rejects.toThrow(
+      /NotSeller/,
+    );
     expect(await adapterFor(relayer).getEscrow(callId)).toMatchObject({ status: 'Paid' });
   });
 });
@@ -143,16 +157,16 @@ describe('the seller agent CLI on anvil, with its default chain access', () => {
     'Blocked by your rule: live mode runs on Base Sepolia (84532) only, not on chain 31337. Nothing was sent.';
 
   it('a dry run reads the chain and sends nothing', async () => {
-    const { callId } = await openCall();
-    const run = await cli(['seal', callId], deploymentFor(31337, seller));
+    const { callId, quoteId } = await openTagged();
+    const run = await cli(['seal', callId, '--quote-id', quoteId], deploymentFor(31337, seller));
     expect(run.code).toBe(0);
-    expect(JSON.parse(run.out.join('\n'))).toMatchObject({ kind: 'sealed', dryRun: true, tx: null });
+    expect(JSON.parse(run.out.join('\n'))).toMatchObject({ kind: 'sealed', dryRun: true, tx: null, stock: 'NVDAc' });
     expect(await adapterFor(relayer).getEscrow(callId)).toMatchObject({ status: 'Paid' });
   });
 
   it('--live is blocked on the local chain, before the seller key is asked for', async () => {
-    const { callId } = await openCall();
-    const run = await cli(['seal', callId, '--live'], deploymentFor(31337, seller));
+    const { callId, quoteId } = await openTagged();
+    const run = await cli(['seal', callId, '--quote-id', quoteId, '--live'], deploymentFor(31337, seller));
     expect(run.code).toBe(2);
     expect(run.err).toContain(BLOCKED_31337);
     expect(existsSync(run.state)).toBe(false);
@@ -160,7 +174,7 @@ describe('the seller agent CLI on anvil, with its default chain access', () => {
   });
 
   it('--live is blocked when the deployment file says Base Sepolia but the RPC answers for another chain', async () => {
-    const { callId } = await openCall();
+    const { callId, quoteId } = await openTagged();
     // A key made for this test only, in a key file outside the repository that only its owner can read, and deleted
     // with the test. The deployment file names its address as the seller, so every check before the RPC's passes; the
     // RPC (anvil, 31337) then blocks it.
@@ -169,9 +183,13 @@ describe('the seller agent CLI on anvil, with its default chain access', () => {
     const keyFile = join(keyDir, 'seller.key');
     writeFileSync(keyFile, `${key.slice(2)}\n`, { mode: 0o600 });
     try {
-      const run = await cli(['seal', callId, '--live'], deploymentFor(84532, privateKeyToAccount(key).address), {
-        SELLER_KEY_FILE: keyFile,
-      });
+      const run = await cli(
+        ['seal', callId, '--quote-id', quoteId, '--live'],
+        deploymentFor(84532, privateKeyToAccount(key).address),
+        {
+          SELLER_KEY_FILE: keyFile,
+        },
+      );
       expect(run.code).toBe(2);
       expect(run.err).toContain(BLOCKED_31337);
       expect(existsSync(run.state)).toBe(false);

@@ -1,5 +1,13 @@
 import { AdapterError, type BaseAdapter, type QuoteMessage, quoteTypedData } from '@riw/adapter-base';
-import type { CallTerms, ChainRef, Hex, SignedQuote } from '@riw/core';
+import {
+  type CallTerms,
+  type ChainRef,
+  type Hex,
+  type SignedQuote,
+  type StockSymbol,
+  requireStock,
+  stockOfQuoteId,
+} from '@riw/core';
 import { recoverTypedDataAddress, verifyTypedData } from 'viem';
 import { type Check, RefusedError, type SigningGuard } from './limits.ts';
 import {
@@ -52,7 +60,8 @@ export interface PaidFlowDeps {
   checks?: SignatureChecks;
   /** The chain's time (latest block): the escrow and the token both check block.timestamp. */
   now: () => Promise<bigint>;
-  newQuoteId: () => Hex;
+  /** A fresh quote id tagged with the stock (core newStockQuoteId): the tag is signed with the quote, and on-chain. */
+  newQuoteId: (stock: StockSymbol) => Hex;
   /**
    * The limits on the key that signs and relays (limits.ts): asked right before a quote is signed and right before a
    * deposit is relayed. Absent: this flow adds no limits of its own.
@@ -69,6 +78,10 @@ export interface Receipt {
   terms: TermsJson;
   status: 'Paid';
   statusUrl: string;
+  /** The stock the call is tagged with, read from the quote id this server signed. Reference data only. */
+  stock: StockSymbol;
+  /** The quote id: with the buyer it gives the call id, so anyone can check the stock (the seller agent's --quote-id). */
+  quoteId: Hex;
 }
 
 export type PayResult =
@@ -81,8 +94,11 @@ export type PayResult =
   | { kind: 'refused'; check: Check };
 
 export interface PaidFlow {
-  /** Rejects with a RefusedError when the guard does not allow the quote; nothing is signed then. */
-  quote(buyer: Hex): Promise<{ requirements: PaymentRequirements; callId: Hex }>;
+  /**
+   * A quote for one call tagged with the stock. Rejects with a RefusedError when the guard does not allow the quote;
+   * nothing is signed then.
+   */
+  quote(buyer: Hex, stock: StockSymbol): Promise<{ requirements: PaymentRequirements; callId: Hex }>;
   pay(payment: DecodedPayment): Promise<PayResult>;
 }
 
@@ -99,8 +115,10 @@ export function createPaidFlow(deps: PaidFlowDeps): PaidFlow {
   const checks = deps.checks ?? viemSignatureChecks;
 
   return {
-    async quote(buyer) {
-      const quoteId = deps.newQuoteId();
+    async quote(buyer, stockInput) {
+      const stock = requireStock(stockInput);
+      const quoteId = deps.newQuoteId(stock);
+      if (stockOfQuoteId(quoteId) !== stock) throw new Error(`the quote id does not carry the stock ${stock}`);
       const expiry = (await deps.now()) + deps.quoteTtl;
       const message: QuoteMessage = { buyer, quoteId, expiry, terms: deps.terms };
       // The guard is asked last, right before the key signs: a quote that failed earlier uses none of the day's total.
@@ -118,13 +136,14 @@ export function createPaidFlow(deps: PaidFlowDeps): PaidFlow {
           network: adapter.chainId,
           maxAmountRequired: deps.terms.amount.toString(),
           resource: '/calls/quote',
-          description: 'One sealed call, paid into the escrow in test USDC (testnet demo). Refunded unless it hits.',
+          description: `One sealed call tagged ${stock}, paid into the escrow in test USDC (testnet demo). It settles on the MOCK FEED. Refunded unless it hits.`,
           mimeType: 'application/json',
           payTo: adapter.escrow,
           maxTimeoutSeconds: Number(deps.quoteTtl),
           asset: deps.usdc,
           extra: {
             callId,
+            stock,
             quote: quoteToJson(signed),
             authorization: {
               validAfter: '0',
@@ -154,6 +173,9 @@ export function createPaidFlow(deps: PaidFlowDeps): PaidFlow {
         return invalid('quote_not_issued_here');
       }
       if (signer.toLowerCase() !== deps.signer.address.toLowerCase()) return invalid('quote_not_issued_here');
+      // The stock comes from the quote id this server signed; a quote id without a stock on the list is not relayed.
+      const stock = stockOfQuoteId(quote.quoteId);
+      if (stock === null) return invalid('unknown_stock');
 
       const callId = adapter.callIdOf(quote.buyer, quote.quoteId);
       if (authorization.nonce !== callId) return invalid('nonce_not_call_id');
@@ -224,6 +246,8 @@ export function createPaidFlow(deps: PaidFlowDeps): PaidFlow {
           terms: termsToJson(quote.terms),
           status: 'Paid',
           statusUrl: `/calls/${callId}`,
+          stock,
+          quoteId: quote.quoteId,
         },
       };
     },

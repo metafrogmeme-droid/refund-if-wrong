@@ -42,11 +42,12 @@ function closure(entries: string[]): { files: Set<string>; packages: Set<string>
 describe('the reference module reaches no signing or transaction code', () => {
   const reach = closure(MODULE_FILES);
 
-  it('is the API reader, the eth_call reader and the cache', () => {
+  it('is the API reader, the eth_call reader, the cache and the stock list', () => {
     expect([...reach.files].map((f) => f.slice(MODULE.length + 1)).sort()).toEqual([
       'chainlink.ts',
       'coinbase.ts',
       'service.ts',
+      'stocks.ts',
     ]);
   });
 
@@ -97,7 +98,7 @@ describe('the reference module reaches no signing or transaction code', () => {
 
   it('a whole refresh sends GETs to the API and read-only calls to the RPC: no sender, no value, no gas', async () => {
     const src = fakeSources();
-    const service = createReferenceService({ tokens: MAPPING, rpcUrl: RPC, fetch: src.fetch, now: () => RECORDED_AT });
+    const service = createReferenceService({ stocks: MAPPING, rpcUrl: RPC, fetch: src.fetch, now: () => RECORDED_AT });
     expect((await service.snapshot()).state).toBe('fresh');
 
     expect(src.sent.length).toBeGreaterThan(0);

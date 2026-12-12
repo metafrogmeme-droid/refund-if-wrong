@@ -22,6 +22,14 @@ By default the agent calls **the first allowlisted mock feed** and flips a coin 
 
 Any other state or time is reported as `skipped`, with a reason (e.g. `seal_window_closed`, or `too_early` with `notBefore`). Nothing is sent in that case.
 
+## The stock a call is tagged with (12 Dec 2026)
+
+Each step needs `--quote-id`: the call's quote id, from its receipt. It carries the stock the call is tagged with (`packages/core/src/stock.ts`). The stock only says which reference data the page shows beside the call: the agent still calls a mock feed, and the call settles on the MOCK FEED.
+
+- **Checked first.** The call id must be made from that quote id and the call's buyer, as the escrow makes it. Otherwise the step is `skipped` with `quote_id_not_for_call`, before anything is stored or sent.
+- **A quote id without a stock on the list** is `skipped` with `unknown_stock`.
+- **Every result names the stock** (`"stock": "NVDAc"`). The stock is public: it says nothing about the call's feed or direction.
+
 ## The opening store (threat model T7)
 
 - **Location:** one file per call, `<SELLER_STATE_DIR>/openings/<callId>.json` (dry runs use `.../dry-run/`), in the seal format v1 opening format from `packages/core`.
@@ -39,7 +47,7 @@ Any other state or time is reported as `skipped`, with a reason (e.g. `seal_wind
 From the repository root (pnpm runs the agent in `apps/seller-agent`, so give file paths in full):
 
 ```bash
-DEPLOYMENT_FILE="$PWD/deployments/base-sepolia.json" pnpm --filter @riw/seller-agent agent seal 0x<callId>
+DEPLOYMENT_FILE="$PWD/deployments/base-sepolia.json" pnpm --filter @riw/seller-agent agent seal 0x<callId> --quote-id 0x<quoteId>
 ```
 
 - **Required:** `DEPLOYMENT_FILE`, the deployment file from `docs/DEPLOY.md` (addresses only).
@@ -54,7 +62,7 @@ DEPLOYMENT_FILE="$PWD/deployments/base-sepolia.json" pnpm --filter @riw/seller-a
 With `--live`, the agent sends the seal, the reveal or the settlement on Base Sepolia, signed by the seller key. It is for the demo video's scenes 8 to 10 (`docs/submission/video-script.md`), and it is off by default.
 
 ```bash
-SELLER_KEY_FILE="$HOME/riw-keys/seller.key" DEPLOYMENT_FILE="$PWD/deployments/base-sepolia.json" pnpm --filter @riw/seller-agent agent seal 0x<callId> --live
+SELLER_KEY_FILE="$HOME/riw-keys/seller.key" DEPLOYMENT_FILE="$PWD/deployments/base-sepolia.json" pnpm --filter @riw/seller-agent agent seal 0x<callId> --quote-id 0x<quoteId> --live
 ```
 
 - **The seller key** is a throwaway Base Sepolia key, the deployment's `seller`, with test ETH for gas and nothing else: no mainnet funds.

@@ -5,21 +5,20 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DISCLAIMER } from '@riw/core';
+import { DISCLAIMER, STOCK_SYMBOLS } from '@riw/core';
 import { getAddress } from 'viem';
 import { describe, expect, it } from 'vitest';
 import type { ServerConfig } from '../src/config.ts';
 import { DEMO_SETTINGS_FILE, type DemoDeps, parseSettings, runDemo } from '../src/demo.ts';
+import { BASE_MAINNET_STOCKS } from '../src/reference/stocks.ts';
 import { startServer } from '../src/server.ts';
-import { TSLA } from './fixtures/reference.ts';
 
 const ROOT = '/repo';
 const A = (n: number) => `0x${n.toString(16).padStart(40, '0')}`;
 const FEED = A(7);
-const TOKEN = TSLA.token.toLowerCase();
 /**
- * The token the committed demo.env names (decided on 7 Dec 2026): the most liquid tokenized stock on Base with a NAV
- * feed, shown beside the deployment's first mock feed. That day's draft PR says how it was chosen.
+ * NVDAc, chosen on 7 Dec 2026 as the most liquid tokenized stock on Base with a NAV feed (that day's draft PR says how).
+ * Since the stock picker (12 Dec 2026) it is the default stock of the built-in list, not a line of demo.env.
  */
 const CHOSEN = '0xb20000000000000000000078ee7ce2fE4908108C';
 
@@ -40,7 +39,7 @@ const deployment = (chainId = 84532) =>
 /** The committed settings file, as a fresh clone has it. */
 const COMMITTED = readFileSync(fileURLToPath(new URL('../demo.env', import.meta.url)), 'utf8');
 
-/** The same settings with no reference pairing yet, whatever the committed file holds by then. */
+/** The same settings with the reference data not switched on, whatever the committed file holds by then. */
 const SETTINGS = [
   'DEPLOYMENT_FILE=deployments/base-sepolia.json',
   'WEB_DIR=apps/web',
@@ -48,7 +47,7 @@ const SETTINGS = [
   'PORT=8402',
   'GEO_SOURCE=',
   'GEO_DB_PATH=',
-  'REFERENCE_TOKENS=',
+  'REFERENCE_DATA=',
 ].join('\n');
 
 const AT = {
@@ -69,7 +68,7 @@ const READY = {
 const GOOD = {
   GEO_SOURCE: 'edge-header',
   GEO_EDGE_HEADER: 'cf-ipcountry',
-  REFERENCE_TOKENS: `${FEED}=${TOKEN}`,
+  REFERENCE_DATA: 'on',
 };
 
 function fakes(files: Record<string, string>, start?: (config: ServerConfig) => Promise<never>) {
@@ -102,11 +101,9 @@ function fakes(files: Record<string, string>, start?: (config: ServerConfig) => 
 
 describe('the settings file (apps/x402-server/demo.env)', () => {
   it('reads NAME=value lines, and skips comments and blank lines', () => {
-    expect(
-      parseSettings('# a comment\n\nDEPLOYMENT_FILE=deployments/base-sepolia.json\r\nREFERENCE_TOKENS=\n'),
-    ).toEqual({
+    expect(parseSettings('# a comment\n\nDEPLOYMENT_FILE=deployments/base-sepolia.json\r\nREFERENCE_DATA=\n')).toEqual({
       DEPLOYMENT_FILE: 'deployments/base-sepolia.json',
-      REFERENCE_TOKENS: '',
+      REFERENCE_DATA: '',
     });
   });
 
@@ -139,14 +136,16 @@ describe('the settings file (apps/x402-server/demo.env)', () => {
       HOST: '127.0.0.1',
       PORT: '8402',
     });
-    expect(Object.keys(settings)).toContain('REFERENCE_TOKENS');
+    expect(Object.keys(settings)).not.toContain('REFERENCE_TOKENS');
     expect(Object.keys(settings).filter((name) => name.includes('KEY'))).toEqual([]);
     expect(COMMITTED).not.toMatch(/[0-9a-f]{64}/i);
     expect(COMMITTED).not.toMatch(/[\w.%+-]+@[\w-]+\.[a-z]{2,}/i);
   });
 
-  it('as committed: names the reference token alone, a checksummed address, for the demo to pair with the mock feed', () => {
-    expect(parseSettings(COMMITTED).REFERENCE_TOKENS).toBe(CHOSEN);
+  it('as committed: the reference data on, for the built-in stocks, NVDAc (chosen on 7 Dec 2026) by default', () => {
+    expect(parseSettings(COMMITTED).REFERENCE_DATA).toBe('on');
+    expect(COMMITTED).not.toMatch(/0x[0-9a-f]{40}/i);
+    expect(BASE_MAINNET_STOCKS[0]).toEqual({ stock: 'NVDAc', token: CHOSEN });
     expect(getAddress(CHOSEN)).toBe(CHOSEN);
   });
 
@@ -174,7 +173,7 @@ describe('runDemo: every missing setting at once, and nothing started', () => {
     expect(started).toEqual([]);
   });
 
-  it('on a fresh clone as committed: the reference token is named, so only the country source and the deployment are missing', async () => {
+  it('on a fresh clone as committed: the reference data is on, so only the country source and the deployment are missing', async () => {
     const { deps, io, err, started } = fakes({ [AT.settings]: COMMITTED, [AT.shell]: '', [AT.script]: '' });
     expect(await runDemo({}, io, deps)).toEqual({ code: 1 });
     expect(err).toEqual([
@@ -185,12 +184,12 @@ describe('runDemo: every missing setting at once, and nothing started', () => {
     expect(started).toEqual([]);
   });
 
-  it('names REFERENCE_TOKENS when it is empty, with the mock feeds of the deployment to pair', async () => {
+  it.each(['', 'off', 'OFF'])('names REFERENCE_DATA when it is %j: the demo needs it on', async (value) => {
     const { deps, io, err, started } = fakes(READY);
-    expect(await runDemo({ ...GOOD, REFERENCE_TOKENS: '' }, io, deps)).toEqual({ code: 1 });
+    expect(await runDemo({ ...GOOD, REFERENCE_DATA: value }, io, deps)).toEqual({ code: 1 });
     expect(err).toEqual([
       'demo: nothing was started. Set these first (README.md, "For judges"):',
-      `- REFERENCE_TOKENS: not set. The demo shows reference data beside each call: pair a mock feed of the deployment with a token on Base mainnet, as <mock feed>=<token> (apps/x402-server/README.md, "Reference data"). The deployment's mock feeds: ${FEED} (STOCK-A / USD).`,
+      '- REFERENCE_DATA: not on. The demo shows reference data beside each call, for the stock it is tagged with: set REFERENCE_DATA=on (apps/x402-server/README.md, "Reference data").',
     ]);
     expect(started).toEqual([]);
   });
@@ -214,7 +213,7 @@ describe('runDemo: every missing setting at once, and nothing started', () => {
     ],
   ])('with %j: %s', async (geo, line) => {
     const { deps, io, err, started } = fakes(READY);
-    expect(await runDemo({ REFERENCE_TOKENS: GOOD.REFERENCE_TOKENS, ...geo }, io, deps)).toEqual({ code: 1 });
+    expect(await runDemo({ REFERENCE_DATA: GOOD.REFERENCE_DATA, ...geo }, io, deps)).toEqual({ code: 1 });
     expect(err).toEqual(['demo: nothing was started. Set these first (README.md, "For judges"):', line]);
     expect(started).toEqual([]);
   });
@@ -245,14 +244,10 @@ describe('runDemo: every missing setting at once, and nothing started', () => {
     expect(started).toEqual([]);
   });
 
-  it('lists no mock feeds to pair when the deployment file is not valid (it is named on its own once the rest is set)', async () => {
+  it('names a deployment file that is not valid on its own, once the rest is set', async () => {
     const { deps, io, err } = fakes({ ...READY, [AT.deployment]: '{ "chainId": 84532 }' });
-    expect(await runDemo({ ...GOOD, REFERENCE_TOKENS: '' }, io, deps)).toEqual({ code: 1 });
-    expect(err[1]).toMatch(/^- REFERENCE_TOKENS: not set\. .*, "Reference data"\)\.$/);
-
-    const next = fakes({ ...READY, [AT.deployment]: '{ "chainId": 84532 }' });
-    expect(await runDemo(GOOD, next.io, next.deps)).toEqual({ code: 1 });
-    expect(next.err).toEqual(['demo: deployment: deployBlock must be a decimal string. Nothing was started.']);
+    expect(await runDemo(GOOD, io, deps)).toEqual({ code: 1 });
+    expect(err).toEqual(['demo: deployment: deployBlock must be a decimal string. Nothing was started.']);
   });
 });
 
@@ -292,9 +287,16 @@ describe('runDemo: the rules', () => {
 
   it('a malformed setting is one clear line, and nothing starts', async () => {
     const { deps, io, err, started } = fakes(READY);
-    expect(await runDemo({ ...GOOD, REFERENCE_TOKENS: 'STOCK-A' }, io, deps)).toEqual({ code: 1 });
+    expect(await runDemo({ ...GOOD, REFERENCE_DATA: 'NVDAc' }, io, deps)).toEqual({ code: 1 });
+    expect(err).toEqual(['demo: REFERENCE_DATA must be on or off (unset: off). Nothing was started.']);
+    expect(started).toEqual([]);
+  });
+
+  it("R2's REFERENCE_TOKENS left in the environment is one clear line, and nothing starts", async () => {
+    const { deps, io, err, started } = fakes(READY);
+    expect(await runDemo({ ...GOOD, REFERENCE_TOKENS: CHOSEN }, io, deps)).toEqual({ code: 1 });
     expect(err).toEqual([
-      'demo: REFERENCE_TOKENS: each entry is <mock feed>=<token>, two addresses, comma-separated. Nothing was started.',
+      'demo: REFERENCE_TOKENS was replaced by REFERENCE_DATA=on: the stocks and their token addresses are built in (apps/x402-server/README.md, "Reference data"). Nothing was started.',
     ]);
     expect(started).toEqual([]);
   });
@@ -328,13 +330,13 @@ describe('runDemo: starting', () => {
       port: 8402,
       webDir: `${ROOT}/apps/web`,
       deployment: { chainId: 84532, feeds: [{ address: FEED, label: 'STOCK-A / USD' }] },
-      reference: { tokens: [{ feed: FEED, token: TOKEN }], rpcUrl: 'https://mainnet.base.org' },
+      reference: { stocks: BASE_MAINNET_STOCKS, rpcUrl: 'https://mainnet.base.org' },
     });
     expect(out).toEqual([
       DISCLAIMER,
       'demo: http://127.0.0.1:8402 on Base Sepolia (84532). No key: nothing is signed or sent, and quotes answer 503.',
       'mock: calls settle on the MOCK FEED (synthetic, not market data): STOCK-A / USD',
-      'reference data (Base mainnet, read-only): 1 mock feed with a reference token; no signing key, nothing signed or sent',
+      'reference data (Base mainnet, read-only): 9 stocks, NVDAc by default; no signing key, nothing signed or sent',
       'country source: edge-header (cf-ipcountry), 0 trusted proxies; US persons and unknown locations get 451',
       'a browser on this machine gets 451: the gate cannot place a local address, and there is no bypass (docs/DEMO.md step 3 reaches the page through a tunnel)',
       'seller agent: not started. It is a dry run by default; its live mode (Base Sepolia only) is off unless --live is given.',
@@ -342,35 +344,12 @@ describe('runDemo: starting', () => {
     expect(out.join('\n')).not.toMatch(/\bsafe\b|scam/i);
   });
 
-  it('once the deployment is recorded, the committed settings start it, the named token paired with the mock feed', async () => {
+  it('once the deployment is recorded, the committed settings start it, with reference data for every stock', async () => {
     const { deps, io, err, started } = fakes({ ...READY, [AT.settings]: COMMITTED });
     expect((await runDemo({ GEO_SOURCE: 'edge-header', GEO_EDGE_HEADER: 'cf-ipcountry' }, io, deps)).code).toBe(0);
     expect(err).toEqual([]);
-    expect(started[0]?.reference?.tokens).toEqual([{ feed: FEED, token: CHOSEN.toLowerCase() }]);
-  });
-
-  it.each([TOKEN, ` ${TOKEN} `, CHOSEN])(
-    "pairs a token named alone (%j) with the deployment's first mock feed, the one its calls settle on",
-    async (alone) => {
-      const twoFeeds = JSON.stringify({
-        ...(JSON.parse(deployment()) as Record<string, unknown>),
-        feeds: [
-          { address: FEED, label: 'STOCK-A / USD' },
-          { address: A(8), label: 'STOCK-B / USD' },
-        ],
-      });
-      const { deps, io, err, started } = fakes({ ...READY, [AT.deployment]: twoFeeds });
-      expect((await runDemo({ ...GOOD, REFERENCE_TOKENS: alone }, io, deps)).code).toBe(0);
-      expect(err).toEqual([]);
-      expect(started[0]?.reference?.tokens).toEqual([{ feed: FEED, token: alone.trim().toLowerCase() }]);
-    },
-  );
-
-  it('a token named alone, with a deployment file that is not valid: the deployment file is what is named', async () => {
-    const { deps, io, err, started } = fakes({ ...READY, [AT.deployment]: '{ "chainId": 84532 }' });
-    expect(await runDemo({ ...GOOD, REFERENCE_TOKENS: TOKEN }, io, deps)).toEqual({ code: 1 });
-    expect(err).toEqual(['demo: deployment: deployBlock must be a decimal string. Nothing was started.']);
-    expect(started).toEqual([]);
+    expect(started[0]?.reference?.stocks.map((s) => s.stock)).toEqual([...STOCK_SYMBOLS]);
+    expect(started[0]?.reference?.stocks[0]?.token).toBe(CHOSEN);
   });
 
   it('a setting in the environment wins over the file, and relative paths start at the repository root', async () => {
@@ -382,7 +361,7 @@ describe('runDemo: starting', () => {
 
   it('leaves an absolute path as it is', async () => {
     const { deps, io, started } = fakes({ ...READY, '/srv/dbip.csv': '' });
-    const env = { REFERENCE_TOKENS: GOOD.REFERENCE_TOKENS, GEO_SOURCE: 'ip-database', GEO_DB_PATH: '/srv/dbip.csv' };
+    const env = { REFERENCE_DATA: GOOD.REFERENCE_DATA, GEO_SOURCE: 'ip-database', GEO_DB_PATH: '/srv/dbip.csv' };
     expect((await runDemo(env, io, deps)).code).toBe(0);
     expect(started[0]?.geo).toEqual({ source: 'ip-database', dbPath: '/srv/dbip.csv', trustedProxies: 0 });
   });

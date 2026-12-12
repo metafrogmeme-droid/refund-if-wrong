@@ -6,12 +6,15 @@ import {
   DBIP_ATTRIBUTION,
   DBIP_URL,
   DISCLAIMER,
+  LOOKUP_REFERENCE_NOTE,
   MECHANISM,
   MOCK_FEED_NOTICE,
   NO_US_NOTICE,
   REFERENCE_LABEL,
   REFERENCE_NOTE,
+  STOCK_NOTE,
 } from './notice.ts';
+import { STOCK_SYMBOLS } from './stocks.ts';
 import { formatUsdc } from './wire.ts';
 
 /** Unix seconds (decimal string) as an ISO time without milliseconds, e.g. 2023-11-14T22:23:20Z. */
@@ -30,12 +33,12 @@ const SETTLEMENT_TEXT: Record<string, string> = {
   NotSettled: 'Refunded to the buyer: the call was not settled in time.',
 };
 
-/** One mock feed and its reference token on Base mainnet, with the NAV value read for it. */
+/** One stock and its token on Base mainnet, with the NAV value read for it. */
 function referenceEntry(x: ReferenceEntry): string {
   const t = x.token;
   const token =
     t === null
-      ? 'Its reference token is not listed by the Tokenized Stocks API.'
+      ? `${e(x.stock)}: its reference token is not listed by the Tokenized Stocks API.`
       : `${e(t.symbol)} (${e(t.name)}), token <code>${e(t.address)}</code>${t.multiplier === null ? '' : `, multiplier ${e(t.multiplier)}`}.`;
   const nav =
     x.navFeed === null
@@ -47,35 +50,36 @@ function referenceEntry(x: ReferenceEntry): string {
               ? `read on-chain with eth_call from the Chainlink feed <code>${e(x.navFeed)}</code>.`
               : `from the Tokenized Stocks API (the Chainlink feed <code>${e(x.navFeed)}</code> was not read on-chain).`
           }`;
-  return `<li>Mock feed <code>${e(x.feed)}</code>: ${token} ${nav}</li>`;
+  return `<li>${token} ${nav}</li>`;
 }
 
 /**
- * R2: the reference data beside a call, labelled. Before reveal the call's feed is hidden (T7), so the block lists
- * every mock feed's reference token: the same for every call. After reveal it shows the revealed feed's only.
+ * R2: the reference data beside a call, labelled: the entry of the stock the call is tagged with (the stock picker,
+ * 12 Dec 2026). The tag says nothing about the sealed call's feed or direction (T7), so the block is the same before
+ * and after reveal.
  */
-function renderReference(s: StatusJson, ref: ReferenceJson): string {
+function renderReference(ref: ReferenceJson, stock: string): string {
   const head = `<section class="reference"><h3>${e(REFERENCE_LABEL)}</h3>`;
   if (ref.state === 'unavailable') return `${head}<p>Reference data is unavailable right now.</p></section>`;
-  const feed = s.reveal?.feed.toLowerCase();
-  const entries = feed === undefined ? ref.entries : ref.entries.filter((x) => x.feed.toLowerCase() === feed);
-  if (entries.length === 0) return '';
+  const entry = ref.entries.find((x) => x.stock === stock);
+  if (entry === undefined) return '';
   const read =
     ref.state === 'stale'
       ? `<p class="stale"><strong>STALE:</strong> the last refresh failed. This is the data read at ${e(ref.fetchedAt)}.</p>`
       : `<p>Read at ${e(ref.fetchedAt)} from Coinbase's Tokenized Stocks API and Base mainnet.</p>`;
-  const hidden =
-    feed === undefined
-      ? "<p>The call's feed stays hidden until reveal, so this lists the reference token of each mock feed that has one.</p>"
-      : '';
-  return `${head}${read}${hidden}<ul>${entries.map(referenceEntry).join('')}</ul><p>${e(REFERENCE_NOTE)}</p></section>`;
+  const tagged = `<p>For ${e(stock)}, the stock this call is tagged with.</p>`;
+  return `${head}${read}${tagged}<ul>${referenceEntry(entry)}</ul><p>${e(REFERENCE_NOTE)}</p></section>`;
 }
 
 /**
- * One call's status, from the server's on-chain view, and the reference data beside it when the server has some.
- * Every value is escaped.
+ * One call's status, from the server's on-chain view, and beside it the reference data of the stock the call is
+ * tagged with, when the server has some and the stock is known. Every value is escaped.
  */
-export function renderStatus(s: StatusJson, reference: ReferenceJson | null = null): string {
+export function renderStatus(
+  s: StatusJson,
+  reference: ReferenceJson | null = null,
+  stock: string | null = null,
+): string {
   const d = s.deadlines ?? {};
   const rows: string[] = [
     `<dt>Status</dt><dd>${e(s.status)}</dd>`,
@@ -99,11 +103,20 @@ export function renderStatus(s: StatusJson, reference: ReferenceJson | null = nu
     const text = SETTLEMENT_TEXT[s.settlement.reason] ?? `${s.settlement.result} (${s.settlement.reason})`;
     rows.push(`<dt>Result</dt><dd>${e(text)} <small>${e(time(s.settlement.settledAt))}</small></dd>`);
   }
-  return `<dl class="status">${rows.join('')}</dl>${reference === null ? '' : renderReference(s, reference)}`;
+  const beside = reference === null || stock === null ? '' : renderReference(reference, stock);
+  return `<dl class="status">${rows.join('')}</dl>${beside}`;
 }
 
 function attestation(state: State): string {
   return `<label class="attest"><input type="checkbox" data-action="attest"${state.attested ? ' checked' : ''}> ${e(ATTESTATION_TEXT)}</label>`;
+}
+
+/** The stock picker (12 Dec 2026): symbols only, before a quote is asked for. */
+function stockPicker(state: State): string {
+  const options = STOCK_SYMBOLS.map(
+    (s) => `<option value="${e(s)}"${s === state.stock ? ' selected' : ''}>${e(s)}</option>`,
+  ).join('');
+  return `<label class="stock">Stock <select data-action="stock"${state.busy ? ' disabled' : ''}>${options}</select> <small>${e(STOCK_NOTE)}</small></label>`;
 }
 
 function buy(state: State): string {
@@ -111,11 +124,13 @@ function buy(state: State): string {
   if (state.error !== null) parts.push(`<p class="error" role="alert">${e(state.error)}</p>`);
   switch (state.step) {
     case 'start':
+      parts.push(stockPicker(state));
       parts.push(attestation(state));
       parts.push(`<button data-action="connect"${state.busy ? ' disabled' : ''}>Connect wallet</button>`);
       break;
     case 'connected':
       parts.push(`<p>Wallet <code>${e(state.account)}</code> on chain ${e(state.chainId)}.</p>`);
+      parts.push(stockPicker(state));
       parts.push(attestation(state));
       parts.push(`<button data-action="quote"${!state.attested || state.busy ? ' disabled' : ''}>Get a quote</button>`);
       break;
@@ -128,6 +143,7 @@ function buy(state: State): string {
 <dt>Paid into</dt><dd>the escrow <code>${e(req.payTo)}</code></dd>
 <dt>Token</dt><dd><code>${e(req.asset)}</code></dd>
 <dt>Call id</dt><dd><code>${e(req.extra.callId)}</code></dd>
+<dt>Stock</dt><dd>${e(req.extra.stock)} <small>(reference data only: the call settles on the MOCK FEED)</small></dd>
 <dt>Quote valid until</dt><dd>${e(time((BigInt(auth.validBefore) - 1n).toString()))}</dd>
 </dl>`);
       const problems = state.problems ?? [];
@@ -146,9 +162,15 @@ function buy(state: State): string {
     case 'paid': {
       const r = state.receipt;
       if (r === null) break;
-      parts.push(`<p>Paid. Receipt for call <code>${e(r.callId)}</code>, transaction <code>${e(r.txHash)}</code>.</p>`);
+      const tagged = r.stock === undefined ? '' : ` tagged ${e(r.stock)}`;
+      parts.push(
+        `<p>Paid. Receipt for call <code>${e(r.callId)}</code>${tagged}, transaction <code>${e(r.txHash)}</code>.</p>`,
+      );
+      if (r.quoteId !== undefined) {
+        parts.push(`<p>Quote id <code>${e(r.quoteId)}</code>: it carries the stock the call is tagged with.</p>`);
+      }
       parts.push(`<button data-action="refresh"${state.busy ? ' disabled' : ''}>Refresh status</button>`);
-      if (state.status !== null) parts.push(renderStatus(state.status, state.reference));
+      if (state.status !== null) parts.push(renderStatus(state.status, state.reference, r.stock ?? null));
       break;
     }
     case 'blocked':
@@ -165,7 +187,7 @@ function lookup(state: State): string {
       : l.error !== null
         ? `<p class="error">${e(l.error)}</p>`
         : l.status !== null
-          ? renderStatus(l.status, state.reference)
+          ? `${renderStatus(l.status)}${state.reference === null ? '' : `<p>${e(LOOKUP_REFERENCE_NOTE)}</p>`}`
           : '';
   return `<section class="lookup"><h2>Check a call</h2>
 <form data-action="lookup"><input name="callId" placeholder="0x..." autocomplete="off" value="${e(l?.callId ?? '')}"><button type="submit">Check</button></form>${result}</section>`;

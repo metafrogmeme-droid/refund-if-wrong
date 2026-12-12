@@ -40,6 +40,10 @@ if (root !== null) {
     if (target instanceof HTMLInputElement && target.getAttribute('data-action') === 'attest') {
       flow.setAttested(target.checked);
     }
+    // The stock picker (12 Dec 2026): the flow takes only a stock on its list.
+    if (target instanceof HTMLSelectElement && target.getAttribute('data-action') === 'stock') {
+      flow.setStock(target.value);
+    }
   });
 
   root.addEventListener('submit', (event) => {

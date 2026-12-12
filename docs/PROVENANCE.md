@@ -64,6 +64,46 @@ The escrow contract (`contracts/src/RefundIfWrongEscrow.sol`, M2a, M2b and M3) w
   - the `forge fmt` style settings in `contracts/foundry.toml`, which match that repository's.
 - No code from it was copied.
 
+## Data sources: the stock picker's tokens (12 Dec 2026)
+
+The nine stocks a call can be tagged with, and their token addresses on Base mainnet
+(`apps/x402-server/src/reference/stocks.ts`), are data, not code. They come from one official source, and each was
+checked on-chain.
+
+- **Source:** Coinbase's Tokenized Stocks API, `GET https://api.coinbase.com/v1/tokenized-stocks` (public, read-only,
+  no key) and its `/nav-feeds` list. Base's documentation names this API as the place to get token and NAV feed
+  addresses, and says to identify a token by its contract address, not its symbol:
+  - <https://docs.base.org/sdks/tokenized-stocks/overview>
+  - <https://docs.base.org/sdks/tokenized-stocks/api-reference/list-tokenized-stocks>
+  - <https://docs.base.org/sdks/tokenized-stocks/api-reference/list-nav-feed-addresses>
+  - <https://docs.base.org/build-on-base/integrate-defi/list-tokenized-stocks>
+- **Read** on 12 Dec 2026 at 10:05:47 UTC: 498 tokens on one page (`page_size=500`), and 14 NAV feeds, the same list
+  as on 7 Dec 2026. SHA-256 of the two answers as downloaded: token list
+  `9ba5fe6815a6b53578ff48f0f9ca321d2dffea3d0b59690311e27183e8cd78c8`, NAV feeds
+  `25c4fd2e474fe26e0e617334e5bb02886d9bc6737d81b151dcf798e22d75048f`.
+- **Checked on Base mainnet** (chain 8453, `https://mainnet.base.org`, `eth_call` only, one stock at a time): each
+  token's `symbol()` and `name()` match the API's record, and each NAV feed's `latestRoundData()` (8 decimals) matches
+  the API's `nav_price` and its update time (recorded at 10:11:41 UTC).
+- **Recorded** for the tests in `apps/x402-server/test/fixtures/reference/` (its README says how), so the tests never
+  reach the network.
+
+| Stock | Token on Base mainnet | Chainlink NAV feed |
+|---|---|---|
+| NVDAc (the default, since R3) | `0xb20000000000000000000078ee7ce2fE4908108C` | `0x04689a41629776563E6822F76f2e57D148d28513` |
+| AAPLc | `0xb200000000000000000000C2e324d24d7eEcd1fb` | `0x787f13dEa48Db0897CbCDD985de77809D837F988` |
+| METAc | `0xb2000000000000000000008bC8786B856E61707C` | `0x6526aE6797A76123638b863AeE4dD27Ba4E4b27D` |
+| GOOGLc | `0xb2000000000000000000002D0BA3164cc74f58B7` | `0x5bF49E0ffA937CE2FfF033c739aD7C634c4D34F2` |
+| AMZNc | `0xb200000000000000000000d9192b6B456483C2E8` | `0x06A8E4b3aBB3B7543d8396FB2B763d22820cB295` |
+| TSLAc | `0xb2000000000000000000001e800a7f5189430cD0` | `0xFaf869185383a24F8cb00e27BdA6b63B9905DCb4` |
+| MSFTc | `0xB200000000000000000000Ab99cFa739E253872B` | `0xeB10A6c9aa7E537aEd766C08c35Dae35B321b18c` |
+| SNDKc | `0xb200000000000000000000397293Cb8cda9a10c5` | `0x388b0dC46C0Fb05A74BeE0994fa5b02c6Fcca2eA` |
+| MSTRc | `0xb2000000000000000000004884b426556b92883d` | `0xB3cE282CD188b35DA0E38D8Bc7d58e33173D202a` |
+
+- **Left out: SPXCc.** It was asked for, but the API did not list it on 12 Dec 2026, so its address could not be
+  verified from an official source. The API lists `SPCXc` (Space Exploration Technologies Corp.), a different symbol;
+  it was not added.
+- The NAV feed is not stored in the repository: the server takes it from the API's `/nav-feeds` list each time.
+
 ## Built during the Quest Period
 
 This repository was created on 22 Nov 2026 (initial commit). Everything not listed in the register above is new
@@ -81,3 +121,7 @@ built during the Quest Period" answer.
   checks in `apps/seller-agent/src/cli.ts` and their tests were written from scratch in this repository, following
   the server's demo key loader. There is no new dependency: the key is handled with viem, which the agent already
   used. No code was copied from any other repository, and nothing under a GPL, AGPL or LGPL licence was added.
+- The stock picker (12 Dec 2026): the stock tag in the quote id (`packages/core/src/stock.ts`, with its browser copy
+  `apps/web/src/stocks.ts`), the built-in stock list (`apps/x402-server/src/reference/stocks.ts`), the picker, the
+  seller agent's `--quote-id` and their tests were written from scratch in this repository. There is no new
+  dependency. No code was copied from any other repository; the token addresses are data, from the source above.

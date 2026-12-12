@@ -16,3 +16,16 @@ Real answers of two public, read-only sources, recorded once on 7 Dec 2026 at 14
 - **The API's documentation:** <https://docs.base.org/sdks/tokenized-stocks/overview> (base URL, endpoints, field meanings) and <https://docs.base.org/build-on-base/integrate-defi/list-tokenized-stocks> (the feeds: Chainlink V3 aggregator interface, read with `latestRoundData()`, 8 decimals, total-return values).
 - **What the recording shows:** the chain and the API agree. TSLAc's feed answered `37133500000` with 8 decimals (371.335), updated at 13:58:35 UTC, and the API's `nav_price` was 371.335 with the same time. GOOGLc's feed answered 289.50413625, updated at 11:45:00 UTC, as the API did.
 - These values are reference data, not settlement prices: the demo's calls settle on the labelled mock feed on Base Sepolia.
+
+## The stock picker's nine stocks (12 Dec 2026)
+
+Recorded the same way on 12 Dec 2026, for the nine stocks a call can be tagged with (`apps/x402-server/src/reference/stocks.ts`). The NAV feed list was fetched again that day and was the same as `nav-feeds.json`, so that file serves both recordings.
+
+| File | Recorded from | Kept |
+|---|---|---|
+| `tokens-stocks.json` | `GET https://api.coinbase.com/v1/tokenized-stocks?page_size=500`, at 10:05:47 UTC | the 9 records of the nine stocks, whole and in the API's order (TSLAc, GOOGLc, SNDKc, MSTRc, NVDAc, METAc, MSFTc, AAPLc, AMZNc), of the page's 498; the page had no `next_page_token` |
+| `stocks-rpc-request.json` | what was sent to `https://mainnet.base.org` (chain 8453) at 10:11:41 UTC, built by the module's own `roundsBatch` | all of it: `eth_chainId`, then `decimals()` and `latestRoundData()` on the nine NAV feeds, 19 calls in one batch |
+| `stocks-rpc-response.json` | that endpoint's answer | all of it |
+
+- **The chain and the API agree** for all nine: each feed's latest round (8 decimals) is the API's `nav_price`, with the same update time. For example, NVDAc's feed answered `12797880785` (127.97880785), updated at 21:10:28 UTC on 11 Dec 2026.
+- **The public endpoint allows 25 requests a second,** and counts each call of a batch. The nine stocks take 19 calls, one batch a minute at most. A first try that also asked each token's `symbol()` and `name()` (37 calls) went over the limit; it was not recorded.

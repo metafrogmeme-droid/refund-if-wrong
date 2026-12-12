@@ -1,4 +1,5 @@
 import { ATTESTATION_TEXT } from './notice.ts';
+import type { StockSymbol } from './stocks.ts';
 import { type Requirements, parseRequirements } from './wire.ts';
 
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -11,6 +12,9 @@ export interface Receipt {
   callId: string;
   txHash: string;
   status: string;
+  /** The stock the call is tagged with, and the quote id that carries it (the seller agent's --quote-id). */
+  stock?: string;
+  quoteId?: string;
   [key: string]: unknown;
 }
 
@@ -49,11 +53,12 @@ export type StatusOutcome =
   | { kind: 'error'; message: string };
 
 /**
- * R2: reference data the server reads from Base mainnet (read-only): the tokenized stock paired with each mock feed
- * and the latest value of its Chainlink NAV feed. Shown beside a call; the call settles on its mock feed.
+ * R2: reference data the server reads from Base mainnet (read-only): each stock a call can be tagged with, its token
+ * and the latest value of its Chainlink NAV feed. Shown beside a call tagged with that stock; the call settles on its
+ * mock feed.
  */
 export interface ReferenceEntry {
-  feed: string;
+  stock: string;
   token: { address: string; symbol: string; name: string; multiplier: string | null } | null;
   navFeed: string | null;
   nav: { value: string; updatedAt: string; from: 'eth_call' | 'api' } | null;
@@ -101,12 +106,15 @@ function field(body: unknown, key: string): string | undefined {
 const errorOf = (body: unknown) => field(body, 'error') ?? 'unexpected response';
 const NETWORK_ERROR = { kind: 'error', message: 'network error' } as const;
 
-/** POST /calls/quote with the attestation: the server answers 402 with the payment requirements. */
-export async function requestQuote(fetch: Fetch, buyer: string): Promise<QuoteOutcome> {
+/**
+ * POST /calls/quote with the attestation, for a call tagged with the stock: the server answers 402 with the payment
+ * requirements.
+ */
+export async function requestQuote(fetch: Fetch, buyer: string, stock: StockSymbol): Promise<QuoteOutcome> {
   const res = await send(fetch, '/calls/quote', {
     method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'application/json', [ATTESTATION_HEADER]: ATTESTATION_TEXT },
-    body: JSON.stringify({ buyer }),
+    body: JSON.stringify({ buyer, stock }),
   });
   if (res === null) return NETWORK_ERROR;
   switch (res.status) {
@@ -185,7 +193,7 @@ const isNav = (v: unknown) =>
 
 const isEntry = (v: unknown) =>
   isObject(v) &&
-  isText(v.feed) &&
+  isText(v.stock) &&
   (v.token === null || isToken(v.token)) &&
   textOrNull(v.navFeed) &&
   (v.nav === null || isNav(v.nav)) &&
