@@ -581,3 +581,19 @@ describe('the stock lines', () => {
     );
   });
 });
+
+// Decided on 28 Dec 2026: the public video and the X post name no real ticker. Their drafts already say so ("no real
+// tickers or company names"); this keeps their text to it. A ticker is a symbol a call can be tagged with, with or
+// without its "c", or one of the two asked about (SPXCc, left out, and SPCXc, not added).
+describe('the public drafts name no real ticker (decided on 28 Dec 2026)', () => {
+  const TICKERS = [...STOCK_SYMBOLS, 'SPXCc', 'SPCXc'].flatMap((s) => [s, s.slice(0, -1)]);
+  const tickersIn = (text: string) => TICKERS.filter((t) => new RegExp(`\\b${t}\\b`).test(text));
+
+  it('the check finds a ticker, with or without its "c" and its "$"', () => {
+    expect(tickersIn('Watch NVDAc, $TSLA and SPXC. A meta note.')).toEqual(['NVDAc', 'TSLA', 'SPXC']);
+  });
+
+  it.each(['docs/submission/video-script.md', 'docs/submission/x-post.md'])('%s names none', (path) => {
+    expect(tickersIn(read(path))).toEqual([]);
+  });
+});

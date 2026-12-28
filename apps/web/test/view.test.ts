@@ -377,9 +377,11 @@ describe('renderStatus: reference data next to a call (R2, Base mainnet, read-on
     expect(google).not.toContain('TSLAc');
   });
 
-  it('a stock the reference data has no entry for: no reference block', async () => {
+  it('a stock the reference data has no entry for: says reference data is unavailable for it, and nothing else', async () => {
     const html = renderStatus(revealed(), await serverReference(), 'AAPLc');
-    expect(html).not.toContain(REFERENCE_LABEL);
+    expect(block(html)).toBe(
+      `<section class="reference"><h3>${REFERENCE_LABEL}</h3><p>Reference data is unavailable for AAPLc: the server has none for it.</p></section>`,
+    );
     expect(html).toContain('MOCK FEED (synthetic prices, not market data)');
   });
 
@@ -397,7 +399,8 @@ describe('renderStatus: reference data next to a call (R2, Base mainnet, read-on
     expect(block(before)).toBe(block(renderStatus(revealed(), reference, 'GOOGLc')));
   });
 
-  // All ten stocks asked for, against the recording of 12 Dec 2026. SPXCc is not on the picker, so it has no entry.
+  // All ten stocks asked for, against the recording of 12 Dec 2026. SPXCc is not on the picker, so it has no entry:
+  // the block says that reference data is unavailable for it (28 Dec 2026: no silent blank).
   it.each<[string, string | null, string | null]>([
     ['NVDAc', 'NVIDIA', '127.97880785'],
     ['AAPLc', 'Apple', '339.64321883'],
@@ -413,7 +416,10 @@ describe('renderStatus: reference data next to a call (R2, Base mainnet, read-on
     const reference = await serverReference('fresh', 'stocks');
     const html = renderStatus(paid, reference, stock);
     if (name === null || nav === null) {
-      expect(html).not.toContain(REFERENCE_LABEL);
+      const shown = block(html);
+      expect(shown).toContain(`<h3>${REFERENCE_LABEL}</h3>`);
+      expect(shown).toContain(`Reference data is unavailable for ${stock}: the server has none for it.`);
+      expect(shown).not.toContain('Read at');
       return;
     }
     const token = BASE_MAINNET_STOCKS.find((x) => x.stock === stock)?.token;
@@ -494,10 +500,18 @@ describe('renderStatus: reference data next to a call (R2, Base mainnet, read-on
     expect(renderStatus(paid, null, 'TSLAc')).not.toContain(REFERENCE_LABEL);
   });
 
-  it('without a stock (a call looked up by its id) no reference data is shown', async () => {
+  // 28 Dec 2026: a call shown without its reference data says so, and why; never a silent blank.
+  it('reference data, but no stock for the call: says reference data is unavailable, and why', async () => {
     const reference = await serverReference();
-    expect(renderStatus(revealed(), reference, null)).toBe(renderStatus(revealed()));
-    expect(renderStatus(revealed(), reference)).toBe(renderStatus(revealed()));
+    for (const html of [renderStatus(revealed(), reference, null), renderStatus(revealed(), reference)]) {
+      const shown = block(html);
+      expect(shown).toContain(`<h3>${REFERENCE_LABEL}</h3>`);
+      expect(shown).toContain(
+        'Reference data is unavailable for this call: its receipt does not name the stock it is tagged with.',
+      );
+      expect(shown).not.toContain('Read at');
+      expect(html.startsWith(renderStatus(revealed()))).toBe(true);
+    }
   });
 });
 
@@ -511,7 +525,11 @@ describe('renderApp: reference data next to each call shown', () => {
   };
   const REVEALED = { callId: CALL_ID, status: 'Revealed', reveal: { feed: FEED, direction: 'UP', revealedAt: '1' } };
 
-  it('beside the paid call, for its stock; a looked-up call says why it has none; the page check passes', async () => {
+  const LOOKUP_UNAVAILABLE =
+    'Reference data is unavailable for a call looked up by its id: the stock it is tagged with is in its quote id, on its receipt.';
+  const lookupOf = (html: string) => html.slice(html.indexOf('<section class="lookup">'));
+
+  it('beside the paid call, for its stock; a looked-up call says reference data is unavailable, and why', async () => {
     const reference = await serverReference();
     const html = renderApp(
       state({
@@ -522,23 +540,57 @@ describe('renderApp: reference data next to each call shown', () => {
         reference,
       }),
     );
-    expect(html.split(`<h3>${REFERENCE_LABEL}</h3>`).length - 1).toBe(1);
+    expect(html.split(`<h3>${REFERENCE_LABEL}</h3>`).length - 1).toBe(2);
     expect(html.indexOf(REFERENCE_LABEL)).toBeLessThan(html.indexOf('<section class="lookup">'));
-    const lookup = html.slice(html.indexOf('<section class="lookup">'));
-    expect(lookup).toContain(
-      'A call looked up by its id shows no reference data: the stock it is tagged with is in its quote id, on its receipt.',
-    );
+    expect(html.slice(0, html.indexOf('<section class="lookup">'))).toContain('Read at');
+    const lookup = lookupOf(html);
+    expect(lookup).toContain(`<h3>${REFERENCE_LABEL}</h3><p>${LOOKUP_UNAVAILABLE}</p>`);
+    expect(lookup).not.toContain('Read at');
     expect(checkPageNotice(html)).toEqual({ verdict: 'allowed', text: 'Allowed: within your limits' });
     expect(html).toContain(MOCK_FEED_NOTICE);
     expect(html).toContain(DISCLAIMER);
   });
 
-  it('a paid call without a stock on its receipt: no reference data', async () => {
+  // 28 Dec 2026: a looked-up call is never a silent blank, whatever the server has, reference data off (the default)
+  // included. The lookup has the call id only.
+  it.each<['off (the default)' | 'fresh' | 'stale' | 'unavailable']>([
+    ['off (the default)'],
+    ['fresh'],
+    ['stale'],
+    ['unavailable'],
+  ])('reference data %s: a looked-up call says reference data is unavailable, and why', async (when) => {
+    const reference = when === 'off (the default)' ? null : await serverReference(when);
+    const html = renderApp(state({ lookup: { callId: CALL_ID, status: REVEALED, error: null }, reference }));
+    const lookup = lookupOf(html);
+    expect(lookup.split(LOOKUP_UNAVAILABLE).length - 1).toBe(1);
+    expect(lookup).toContain(`<h3>${REFERENCE_LABEL}</h3>`);
+    for (const shown of ['Read at', 'STALE', 'unavailable right now', 'NAV value']) expect(lookup).not.toContain(shown);
+    expect(checkPageNotice(html)).toEqual({ verdict: 'allowed', text: 'Allowed: within your limits' });
+  });
+
+  it('no looked-up status yet, or an error: no reference line', async () => {
+    const reference = await serverReference();
+    for (const lookup of [
+      { callId: 'x', status: null, error: 'No call with this id.' },
+      { callId: CALL_ID, status: null, error: null },
+    ]) {
+      expect(renderApp(state({ lookup, reference }))).not.toContain(REFERENCE_LABEL);
+    }
+  });
+
+  it('a paid call without a stock on its receipt: says reference data is unavailable, and why', async () => {
     const reference = await serverReference();
     const html = renderApp(
       state({ step: 'paid', receipt: { callId: CALL_ID, txHash: '0x', status: 'Paid' }, status: REVEALED, reference }),
     );
-    expect(html).not.toContain(REFERENCE_LABEL);
+    expect(html).toContain(
+      `<h3>${REFERENCE_LABEL}</h3><p>Reference data is unavailable for this call: its receipt does not name the stock it is tagged with.</p>`,
+    );
+  });
+
+  it('reference data off (the default): the paid call shows none, as in R2', () => {
+    const html = renderApp(state({ step: 'paid', receipt: RECEIPT, status: REVEALED, reference: null }));
+    expect(html.slice(0, html.indexOf('<section class="lookup">'))).not.toContain(REFERENCE_LABEL);
   });
 
   it('no call on screen: no reference data either', async () => {

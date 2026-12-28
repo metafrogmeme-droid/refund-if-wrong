@@ -6,7 +6,7 @@ import {
   DBIP_ATTRIBUTION,
   DBIP_URL,
   DISCLAIMER,
-  LOOKUP_REFERENCE_NOTE,
+  LOOKUP_REFERENCE_UNAVAILABLE,
   MECHANISM,
   MOCK_FEED_NOTICE,
   NO_US_NOTICE,
@@ -53,16 +53,28 @@ function referenceEntry(x: ReferenceEntry): string {
   return `<li>${token} ${nav}</li>`;
 }
 
+/** A call shown without its reference data says so, and why, under the same label (28 Dec 2026: no silent blank). */
+function referenceUnavailable(why: string): string {
+  return `<section class="reference"><h3>${e(REFERENCE_LABEL)}</h3><p>${e(why)}</p></section>`;
+}
+
 /**
  * R2: the reference data beside a call, labelled: the entry of the stock the call is tagged with (the stock picker,
  * 12 Dec 2026). The tag says nothing about the sealed call's feed or direction (T7), so the block is the same before
- * and after reveal.
+ * and after reveal. Without an entry for the call, the block says reference data is unavailable, and why.
  */
-function renderReference(ref: ReferenceJson, stock: string): string {
+function renderReference(ref: ReferenceJson, stock: string | null): string {
   const head = `<section class="reference"><h3>${e(REFERENCE_LABEL)}</h3>`;
-  if (ref.state === 'unavailable') return `${head}<p>Reference data is unavailable right now.</p></section>`;
+  if (ref.state === 'unavailable') return referenceUnavailable('Reference data is unavailable right now.');
+  if (stock === null) {
+    return referenceUnavailable(
+      'Reference data is unavailable for this call: its receipt does not name the stock it is tagged with.',
+    );
+  }
   const entry = ref.entries.find((x) => x.stock === stock);
-  if (entry === undefined) return '';
+  if (entry === undefined) {
+    return referenceUnavailable(`Reference data is unavailable for ${stock}: the server has none for it.`);
+  }
   const read =
     ref.state === 'stale'
       ? `<p class="stale"><strong>STALE:</strong> the last refresh failed. This is the data read at ${e(ref.fetchedAt)}.</p>`
@@ -73,7 +85,8 @@ function renderReference(ref: ReferenceJson, stock: string): string {
 
 /**
  * One call's status, from the server's on-chain view, and beside it the reference data of the stock the call is
- * tagged with, when the server has some and the stock is known. Every value is escaped.
+ * tagged with, when the server has some: the data, or why it is unavailable. With reference data off (the default,
+ * R2), nothing beside it. Every value is escaped.
  */
 export function renderStatus(
   s: StatusJson,
@@ -103,7 +116,7 @@ export function renderStatus(
     const text = SETTLEMENT_TEXT[s.settlement.reason] ?? `${s.settlement.result} (${s.settlement.reason})`;
     rows.push(`<dt>Result</dt><dd>${e(text)} <small>${e(time(s.settlement.settledAt))}</small></dd>`);
   }
-  const beside = reference === null || stock === null ? '' : renderReference(reference, stock);
+  const beside = reference === null ? '' : renderReference(reference, stock);
   return `<dl class="status">${rows.join('')}</dl>${beside}`;
 }
 
@@ -187,7 +200,7 @@ function lookup(state: State): string {
       : l.error !== null
         ? `<p class="error">${e(l.error)}</p>`
         : l.status !== null
-          ? `${renderStatus(l.status)}${state.reference === null ? '' : `<p>${e(LOOKUP_REFERENCE_NOTE)}</p>`}`
+          ? `${renderStatus(l.status)}${referenceUnavailable(LOOKUP_REFERENCE_UNAVAILABLE)}`
           : '';
   return `<section class="lookup"><h2>Check a call</h2>
 <form data-action="lookup"><input name="callId" placeholder="0x..." autocomplete="off" value="${e(l?.callId ?? '')}"><button type="submit">Check</button></form>${result}</section>`;

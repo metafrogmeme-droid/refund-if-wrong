@@ -156,7 +156,7 @@ Approved by Patrick on 7 Dec 2026 at 14:47 CET: read-only Base mainnet data, wit
 - **Off unless `REFERENCE_DATA=on`.** The nine stocks and their token addresses are built in (`src/reference/stocks.ts`), checked against the API and on-chain on 12 Dec 2026 (`docs/PROVENANCE.md`). R2's `REFERENCE_TOKENS` is refused with a pointer to `REFERENCE_DATA`.
 - **Settlement does not change.** Calls settle on the deployment's MOCK FEED on Base Sepolia (synthetic prices, not market data), and the page keeps that label on the call. The escrow, the seller agent and settlement never read the reference data.
 - **The same before and after reveal.** The stock tag says nothing about the sealed call's feed or direction (T7), so the block does not change at reveal.
-- **A call looked up by its id** shows no reference data: the lookup has the call id only, and the stock is in the quote id, on the receipt.
+- **A call looked up by its id** says that reference data is unavailable, with or without `REFERENCE_DATA=on` (28 Dec 2026: never a blank): the lookup has the call id only, and the stock is in the quote id, on the receipt.
 - **Read-only.** GET requests to the API, and one JSON-RPC batch of `eth_chainId` and `eth_call` to a Base mainnet endpoint: 19 calls for the nine stocks, under the public endpoint's 25 requests a second. No key, no wallet, no signature, no transaction.
   - The module (`src/reference/`) imports nothing outside its folder: no chain library and no key loader.
   - Its JSON-RPC builder refuses every other method before anything is sent.

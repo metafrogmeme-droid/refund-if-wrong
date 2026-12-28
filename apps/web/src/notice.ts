@@ -20,9 +20,9 @@ export const REFERENCE_NOTE =
 export const STOCK_NOTE =
   'The call is paid in test money and settles on the MOCK FEED. The stock only picks the reference data shown beside it.';
 
-/** Why a call looked up by its id shows no reference data. */
-export const LOOKUP_REFERENCE_NOTE =
-  'A call looked up by its id shows no reference data: the stock it is tagged with is in its quote id, on its receipt.';
+/** What a call looked up by its id shows for reference data, and why (28 Dec 2026: never a silent blank). */
+export const LOOKUP_REFERENCE_UNAVAILABLE =
+  'Reference data is unavailable for a call looked up by its id: the stock it is tagged with is in its quote id, on its receipt.';
 
 /** The DB-IP Lite country database is CC BY 4.0: pages that use it credit DB-IP. */
 export const DBIP_ATTRIBUTION = 'IP geolocation by DB-IP';

@@ -34,7 +34,7 @@ The buyer page (M7). It lets a buyer:
 - **Reference data (R2)** comes from the server's `GET /reference`; the browser calls no other site. Beside a call the page shows the stock it is tagged with (from its receipt), its token, the NAV value and its update time:
   - the call keeps its MOCK FEED label, and the block says that the call settles on its mock feed, not on this value;
   - the block is the same before and after reveal: the stock says nothing about the call's feed or direction (T7);
-  - a call looked up by its id shows none, and says why: the stock is in its quote id, on its receipt;
+  - a call shown without its reference data says that reference data is unavailable, and why, never a blank (28 Dec 2026): a call looked up by its id, whatever the server's setting (the stock is in its quote id, on its receipt), a receipt without a stock, a stock without an entry, or data the server could not read. With reference data off (the default), a paid call shows nothing beside it, as in R2;
   - cached data is marked STALE with the time it was read. If the page cannot reach the server, it keeps the last data it had, marked stale too.
 - **Hardening:**
   - every value from outside is HTML-escaped before rendering;
