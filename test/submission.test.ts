@@ -403,6 +403,15 @@ describe('the repo is public (GitHub, checked 28 Dec 2026)', () => {
       `| Repository | \`https://github.com/metafrogmeme-droid/refund-if-wrong\`, if Patrick agrees to link it; ${PUBLIC} |`,
     );
   });
+
+  it('docs/PLAN.md no longer calls the repo private, and its question 1 records the update', () => {
+    const plan = squash(read('docs/PLAN.md'));
+    expect(plan).not.toMatch(/\b(?:this repo|`refund-if-wrong`) is (?:\*\*)?private\b/i);
+    expect(plan).toContain(
+      '**Update, 28 Dec 2026:** GitHub shows the repo as public (it was still private when checked on 7 Dec 2026).',
+    );
+    expect(plan).toContain('This repo is public now (question 1).');
+  });
 });
 
 describe('the decisions of 6 Dec 2026: country source, recording setup, form wording, commit author', () => {
