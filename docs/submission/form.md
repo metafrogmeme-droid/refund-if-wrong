@@ -18,7 +18,7 @@
 | Entry path | Build Something New (see "Entry path" below) |
 | X post link | (filled in after Patrick posts from `x-post.md`) |
 | Demo video | (the Loom link, the same one as in the X post) |
-| Repository | `https://github.com/metafrogmeme-droid/refund-if-wrong`, if Patrick agrees to link it (the repo is private; linking it means making it public, which needs Patrick's yes; brief section 10) |
+| Repository | `https://github.com/metafrogmeme-droid/refund-if-wrong`, if Patrick agrees to link it; the repo is public (GitHub, checked 28 Dec 2026) |
 | Network | Base Sepolia (chain id 84532), the Base testnet. Testnet only, with test funds only (rules section 5: testnet submissions are not judged less favourably) |
 | Contract addresses | (from `deployments/base-sepolia.json` after Patrick's deploy; nothing is deployed yet) |
 | Team and Team Representative | (entered in the form directly; rules section 4) |
