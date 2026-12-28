@@ -47,6 +47,11 @@ Each step needs a decision or an action by Patrick:
    - **Not a deployed preview:** that would be a deploy on a hosting service, which Patrick would have to run. The tunnel needs neither.
 4. **The seller's opening store** is backed up as in `docs/DEPLOY.md` step 8.
 5. **Timing.** The default horizon is 30 minutes, with reveal and settlement after it. Either record across that wait, or seal a call ahead of the recording and show its later steps.
+6. **Recording mode (decided on 28 Dec 2026).** The video and the X post name no real ticker, but the page and the seller agent show the stock a call is tagged with unless told not to. For the recording:
+   - **The server** runs with `RECORDING=on`, and with `REFERENCE_DATA` unset or `off`: it refuses both at once, because the reference data names the stock's token. It marks the page, which then shows no stock picker, no "Stock" row on the quote, no stock on the receipt and no reference data. Calls are tagged with the default stock, as always, and settle on the MOCK FEED.
+   - **The seller agent** runs with `RECORDING=on` as well, for scenes 8 to 10: its output leaves the stock out. Its commands stay as in the script.
+   - **Check before recording:** the server prints `recording mode: on` when it starts, the page opened through the tunnel shows no stock picker, and a dry-run `seal` of a test call prints no `"stock"`.
+   - **Still on screen:** the quote id, on the receipt and in the seller agent's commands. Its first 8 bytes are the stock's tag in hex (`apps/x402-server/README.md`, "The stock tag"), not a readable symbol.
 
 ## Scenes
 

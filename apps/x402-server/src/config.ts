@@ -27,6 +27,8 @@ export interface ServerConfig {
   webDir?: string;
   /** R2: reference data from Base mainnet, read-only, beside each call. Unset: no /reference route. */
   reference?: ReferenceSettings;
+  /** Recording mode (28 Dec 2026): the page is marked to show no stock symbol, for the public video. Unset: off. */
+  recording?: true;
 }
 
 function integer(value: string | undefined, name: string, fallback: number, min: number, max: number): number {
@@ -99,6 +101,30 @@ function loadReference(env: Record<string, string | undefined>): ReferenceSettin
   return { stocks: BASE_MAINNET_STOCKS, rpcUrl };
 }
 
+/**
+ * Recording mode (decided on 28 Dec 2026: the public video names no real ticker). RECORDING=on marks the page, which
+ * then shows no stock symbol and no company name. Reference data is refused with it: its block names the stock's
+ * token. Off unless set.
+ */
+function loadRecording(env: Record<string, string | undefined>, reference: ReferenceSettings | undefined): boolean {
+  const value = (env.RECORDING ?? '').trim().toLowerCase();
+  if (value !== '' && value !== 'on' && value !== 'off') throw new Error('RECORDING must be on or off (unset: off)');
+  if (value !== 'on') return false;
+  if (reference !== undefined) {
+    throw new Error(
+      'RECORDING=on needs REFERENCE_DATA off: the reference data names the stock beside each call (apps/x402-server/README.md, "Recording mode")',
+    );
+  }
+  return true;
+}
+
+/** One line for the operator at startup, naming no stock. */
+export function describeRecording(recording: boolean): string {
+  return recording
+    ? 'recording mode: on (the page shows no stock symbol; reference data is off)'
+    : 'recording mode: off';
+}
+
 /** One line for the operator at startup. Never the endpoint: its URL can hold an API key. */
 export function describeReference(reference: ReferenceSettings | undefined): string {
   if (reference === undefined) return 'reference data: off';
@@ -128,6 +154,7 @@ export function loadConfig(env: Record<string, string | undefined>, readText: (p
         : BASE_SEPOLIA_PUBLIC_RPC;
   if (!/^https?:\/\//.test(rpcUrl)) throw new Error('RPC_URL must be an http(s) URL');
   const reference = loadReference(env);
+  const recording = loadRecording(env, reference);
 
   return {
     host: env.HOST !== undefined && env.HOST !== '' ? env.HOST : '127.0.0.1',
@@ -137,5 +164,6 @@ export function loadConfig(env: Record<string, string | undefined>, readText: (p
     rpcUrl,
     ...(env.WEB_DIR !== undefined && env.WEB_DIR !== '' ? { webDir: env.WEB_DIR } : {}),
     ...(reference === undefined ? {} : { reference }),
+    ...(recording ? { recording: true as const } : {}),
   };
 }

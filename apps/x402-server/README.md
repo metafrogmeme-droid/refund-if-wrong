@@ -104,7 +104,7 @@ Decided on 6 Dec 2026, for the demo. One throwaway key signs quotes as the escro
 | `GET /notice` | geo | the notice, the disclaimer and how to attest |
 | `GET /calls/:callId` | geo | the call's on-chain status (see below); `404` unknown, `400` malformed id, `502` if the chain read fails (no details) |
 | `GET /reference` (with `REFERENCE_DATA=on`) | geo | the reference data snapshot (Base mainnet, read-only, see below); `502` `reference_unavailable` (no details); `404` while it is off |
-| `GET /` and `/app/*` (with `WEB_DIR`) | geo | the buyer page and its files; `503` `page_without_notice` if the page shell fails the notice check; `404` if it is not built |
+| `GET /` and `/app/*` (with `WEB_DIR`) | geo | the buyer page and its files; `503` `page_without_notice` if the page shell fails the notice check; with `RECORDING=on`, the page marked for recording mode, or `503` `page_without_recording_mark`; `404` if it is not built |
 | `POST /calls/quote` `{ "buyer": "0x...", "stock": "NVDAc" }` | geo, attestation | `402` with the `escrow-3009` payment requirements for a call tagged with the stock (`NVDAc` if none is given); `400` `unknown_stock` with the list of stocks; `503` without a key (`quotes_disabled`), while paused (`quotes_paused`) or at a cap (`quote_limit_reached`); `400` bad body; `413` over 4 KB |
 | `POST /calls/quote` with `X-PAYMENT` | geo, attestation (again) | `200` with the receipt and `X-PAYMENT-RESPONSE`; `402` invalid payment (with a reason); `409` already paid; `400` malformed header; `502` chain unavailable or the deposit not confirmed; `503` while paused or above the per-quote cap (nothing was relayed) |
 
@@ -177,6 +177,15 @@ Sources, checked against Base's documentation on 7 Dec 2026 and again on 12 Dec 
 
 The tests use answers of these sources recorded on 7 Dec 2026 and, for the nine stocks, on 12 Dec 2026 (`test/fixtures/reference/`, with its own README), so they never reach the network.
 
+## Recording mode (28 Dec 2026)
+
+Decided on 28 Dec 2026: the public video and the X post name no real ticker. `RECORDING=on` is for the recording (`docs/DEMO.md` step 6):
+- **The page is marked.** `GET /` serves the same shell with `data-recording="on"` on its root, `<div id="app">`. The page then shows no stock picker, no "Stock" row on the quote, no stock on the receipt and no reference data. Calls are tagged with the default stock, as always, and settle on the MOCK FEED.
+- **Fail closed.** A shell without exactly one `<div id="app">` is not served (`503` `page_without_recording_mark`), and the server does not start with one.
+- **Reference data stays off.** `RECORDING=on` together with `REFERENCE_DATA=on` is refused at startup: the reference data names the stock's token.
+- **Still on screen:** the quote id, which the seller agent needs. Its first 8 bytes are the stock's tag in hex (see "The stock tag"), not a readable symbol.
+- **At startup** the server prints `recording mode: on` or `recording mode: off`. The seller agent has its own `RECORDING=on` (`apps/seller-agent/README.md`).
+
 ## The demo (`pnpm demo`, R3)
 
 `pnpm demo`, run at the repository root, builds the buyer page and starts this server for the judges (`README.md`, "For judges"):
@@ -240,6 +249,7 @@ Environment variables only. The one that can hold a key is `DEMO_SIGNING_KEY`; p
 | `DEMO_DAILY_CAP` | `25` | test USDC of signed quotes per UTC day; can only be lowered |
 | `REFERENCE_DATA` | `off` | R2: `on` shows reference data beside each call, for the stock it is tagged with (the nine stocks are built in). Unset or `off`: no reference data. `REFERENCE_TOKENS` is refused |
 | `REFERENCE_RPC_URL` | `https://mainnet.base.org` (public, no key) | R2: a Base mainnet endpoint, `https` only, for `eth_chainId` and `eth_call`. Never printed: a URL can hold a key |
+| `RECORDING` | `off` | `on`: recording mode for the public video, the page marked to show no stock symbol (see "Recording mode"). Refused together with `REFERENCE_DATA=on` |
 
 `GEO_SOURCE` is required, or the server refuses to start.
 

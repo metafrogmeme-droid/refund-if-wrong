@@ -9,6 +9,8 @@ if (root !== null) {
   const flow = createFlow({
     fetch: (input, init) => fetch(input, init),
     wallet: injected ?? null,
+    // Recording mode (28 Dec 2026): the server marks the page with RECORDING=on, for the public video.
+    recording: root.dataset.recording === 'on',
     onChange: (state) => {
       root.innerHTML = renderApp(state);
     },

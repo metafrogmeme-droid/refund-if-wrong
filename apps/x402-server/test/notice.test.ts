@@ -421,6 +421,10 @@ describe('GET /: the page is served only with its notices', () => {
     expect(await res.json()).toEqual({ error: 'page_without_notice', notice: NO_US_NOTICE, disclaimer: DISCLAIMER });
   });
 
+  it('the real shell has exactly one place for the recording mark', () => {
+    expect(SHELL.split('<div id="app">').length - 1).toBe(1);
+  });
+
   it('still serves the stylesheet and the scripts, which carry the notice in their headers', async () => {
     const res = await app({ webDir: webDir('') }).request(
       '/app/main.js',
@@ -429,5 +433,49 @@ describe('GET /: the page is served only with its notices', () => {
     );
     expect(res.status).toBe(200);
     expect(checkApiNotice(res.headers)).toBe(ALLOWED);
+  });
+});
+
+// Decided on 28 Dec 2026: the public video names no real ticker. With RECORDING=on the server marks the page, and the
+// page then shows no stock symbol (apps/web). The mark is the only change: the shell keeps its notices.
+describe('GET /: recording mode marks the page (decided on 28 Dec 2026)', () => {
+  const MARK = '<div id="app">';
+  const get = (dir: string, recording?: boolean) =>
+    app({ webDir: dir, ...(recording === undefined ? {} : { recording }) }).request(
+      '/',
+      {},
+      { incoming: { socket: { remoteAddress: DE } } },
+    );
+
+  it('on: the same shell, marked, with its notices', async () => {
+    const res = await get(WEB_DIR, true);
+    expect(res.status).toBe(200);
+    const page = await res.text();
+    expect(page).toBe(SHELL.replace(MARK, '<div id="app" data-recording="on">'));
+    expect(checkPageNotice(page)).toBe(ALLOWED);
+  });
+
+  it.each([[undefined], [false]])('off (%j): the shell as it is', async (recording) => {
+    expect(await (await get(WEB_DIR, recording)).text()).toBe(SHELL);
+  });
+
+  it.each([
+    ['no place for the mark', SHELL.replace(MARK, '<div id="root">')],
+    ['two places for it', SHELL.replace(MARK, `${MARK}</div>${MARK}`)],
+  ])('on, with %s: not served (503), so no stock symbol is shown by mistake', async (_name, shell) => {
+    expect(checkPageNotice(shell)).toBe(ALLOWED);
+    const res = await get(webDir(shell), true);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({
+      error: 'page_without_recording_mark',
+      notice: NO_US_NOTICE,
+      disclaimer: DISCLAIMER,
+    });
+  });
+
+  it('on, with a shell that lacks its notices: still refused for the notices first', async () => {
+    const res = await get(webDir(SHELL.replace(NOTICE_LINE, '')), true);
+    expect(res.status).toBe(503);
+    expect(((await res.json()) as { error: string }).error).toBe('page_without_notice');
   });
 });

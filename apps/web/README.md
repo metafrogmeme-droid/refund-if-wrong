@@ -24,6 +24,7 @@ The buyer page (M7). It lets a buyer:
   - its nonce must be the call id;
   - the quote must be for the stock picked, with that stock in its quote id.
 - **The stock picker** lists the nine stocks by symbol only, before a quote is asked for. The stock only picks the reference data shown beside the call: the call is paid in test money and settles on the MOCK FEED. `src/stocks.ts` copies the core's list and its quote id tag, and a test keeps them identical.
+- **Recording mode (decided on 28 Dec 2026),** for the public video, which names no real ticker: when the server marks the page (`RECORDING=on`, `data-recording="on"` on `<div id="app">`), no screen shows a stock symbol or a company name. There is no picker, no "Stock" row on the quote, no stock on the receipt and no reference data. The call is tagged with the default stock, and its quote id stays on the receipt for the seller agent.
 - **Every screen shows the notices:**
   - the no-US notice;
   - the verbatim disclaimer;
@@ -61,6 +62,7 @@ The buyer page (M7). It lets a buyer:
 - **the whole flow with a fake server and wallet,** including refusing to sign mismatched requirements, a rejected signature and the server's `503`, whatever its reason (no key, paused or at a limit);
 - **the renderer:** notices on every screen, the server's no-US notice check on every step, escaping, and every settlement text;
 - **the stock picker,** one row for each of the ten stocks asked for (SPXCc, which could not be verified, is refused);
+- **recording mode,** for each of the nine stocks: no screen names a ticker or a company, and the quote, the quote id and the lookup line are still there;
 - **the reference data,** with snapshots the server's own code builds from the recorded answers of its sources: its label, its place beside a call, each stock's own entry, the same block before and after reveal, the stale and unavailable states, and escaping.
 
 The root claims test also scans `src/` and `index.html` for banned claims. CI fails below 80% line coverage in `src/`.

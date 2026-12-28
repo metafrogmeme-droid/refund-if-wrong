@@ -248,6 +248,28 @@ describe('the stock picker', () => {
     expect(w?.request).not.toHaveBeenCalledWith(expect.objectContaining({ method: 'eth_signTypedData_v4' }));
   });
 
+  // Decided on 28 Dec 2026: recording mode, for the public video (the server's RECORDING=on marks the page, and
+  // main.ts reads the mark). The page shows no picker; the call is tagged with the default stock, which stays.
+  it('recording mode is off unless the page is marked', async () => {
+    const { flow } = await ready();
+    expect(flow.state.recording).toBe(false);
+  });
+
+  it('recording mode: tagged with the default stock, which cannot be changed, and no error names a stock', async () => {
+    const srv = server(await serverRequirements());
+    const flow = createFlow({ fetch: srv.fetch, wallet: wallet(), onChange: () => undefined, recording: true });
+    expect(flow.state).toMatchObject({ recording: true, stock: 'NVDAc' });
+    await flow.connect();
+    for (const stock of ['MSTRc', 'SPXCc']) {
+      flow.setStock(stock);
+      expect(flow.state).toMatchObject({ stock: 'NVDAc', error: null });
+    }
+    flow.setAttested(true);
+    await flow.quote();
+    expect(quoteBody(srv.calls)).toEqual({ buyer: BUYER, stock: 'NVDAc' });
+    expect(flow.state).toMatchObject({ step: 'quoted', problems: [] });
+  });
+
   it('the stock is fixed once a quote is asked for', async () => {
     const { flow } = await ready();
     await flow.connect();

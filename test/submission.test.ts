@@ -597,3 +597,29 @@ describe('the public drafts name no real ticker (decided on 28 Dec 2026)', () =>
     expect(tickersIn(read(path))).toEqual([]);
   });
 });
+
+// Decided on 28 Dec 2026: recording mode for the public video. The run sheet sets RECORDING=on for the server and the
+// seller agent, with reference data off; the deploy guide no longer turns reference data on for the recording server.
+describe('recording mode in the run sheet (decided on 28 Dec 2026)', () => {
+  it('docs/DEMO.md sets RECORDING=on for the server and the seller agent, and checks the page before recording', () => {
+    const demo = squash(read('docs/DEMO.md'));
+    const step = demo.slice(demo.indexOf('**Recording mode (decided on 28 Dec 2026).**'));
+    expect(step.length).toBeLessThan(demo.length);
+    for (const part of ['`RECORDING=on`', 'the seller agent', '`REFERENCE_DATA`', 'no stock picker']) {
+      expect(step, part).toContain(part);
+    }
+  });
+
+  it('docs/DEPLOY.md no longer turns reference data on for the recording server', () => {
+    const deploy = squash(read('docs/DEPLOY.md'));
+    expect(deploy).not.toMatch(/For the recording server[^.]*set `REFERENCE_DATA=on`/);
+    expect(deploy).toMatch(/For the recording server[^.]*`RECORDING=on`/);
+  });
+
+  it.each(['apps/x402-server/.env.example', 'apps/x402-server/README.md', 'apps/seller-agent/README.md'])(
+    '%s names RECORDING',
+    (path) => {
+      expect(read(path)).toMatch(/RECORDING=/);
+    },
+  );
+});

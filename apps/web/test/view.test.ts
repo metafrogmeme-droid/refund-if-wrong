@@ -3,12 +3,12 @@ import { describe, expect, it } from 'vitest';
 import type { ReferenceJson, StatusJson } from '../src/api.ts';
 import { initialState, type State } from '../src/flow.ts';
 import { DBIP_ATTRIBUTION, DISCLAIMER, MOCK_FEED_NOTICE, NO_US_NOTICE, REFERENCE_LABEL } from '../src/notice.ts';
-import { STOCK_SYMBOLS } from '../src/stocks.ts';
+import { STOCK_SYMBOLS, type StockSymbol } from '../src/stocks.ts';
 import { renderApp, renderStatus } from '../src/view.ts';
 import { checkPageNotice } from '../../x402-server/src/noticeCheck.ts';
 import { REFERENCE_LABEL as SERVER_REFERENCE_LABEL } from '../../x402-server/src/reference/service.ts';
 import { BASE_MAINNET_STOCKS } from '../../x402-server/src/reference/stocks.ts';
-import { BUYER, CALL_ID, QUOTE_ID, serverReference, serverRequirements } from './fixtures.ts';
+import { BUYER, CALL_ID, QUOTE_ID, callIdFor, quoteIdFor, serverReference, serverRequirements } from './fixtures.ts';
 
 const FEED = '0x00000000000000000000000000000000000000fe';
 const state = (patch: Partial<State>): State => ({ ...initialState(), ...patch });
@@ -597,5 +597,61 @@ describe('renderApp: reference data next to each call shown', () => {
     const reference = await serverReference();
     expect(renderApp(state({ reference }))).not.toContain(REFERENCE_LABEL);
     expect(renderApp(state({ step: 'blocked', reference }))).not.toContain(REFERENCE_LABEL);
+  });
+});
+
+// Decided on 28 Dec 2026: the public video names no real ticker. In recording mode (the server's RECORDING=on marks the
+// page) no screen shows a stock symbol or a company name: no picker, no Stock row, no tag on the receipt and no
+// reference data. The call is still tagged, and its quote id is still on the receipt for the seller agent.
+describe('renderApp: recording mode (decided on 28 Dec 2026)', () => {
+  const TICKERS = [...STOCK_SYMBOLS, 'SPXCc', 'SPCXc'].flatMap((s) => [s, s.slice(0, -1)]);
+  const tickersIn = (html: string) => TICKERS.filter((t) => new RegExp(`\\b${t}\\b`).test(html));
+  const connected = { account: BUYER, chainId: 84532, attested: true };
+
+  async function screens(stock: StockSymbol, recording: boolean): Promise<[string, State][]> {
+    const requirements = await serverRequirements(stock);
+    // Reference data is off in recording mode (the server refuses both); the page shows none even if it had some.
+    const reference = await serverReference('fresh', 'stocks');
+    const callId = callIdFor(stock);
+    const receipt = { callId, txHash: `0x${'44'.repeat(32)}`, status: 'Paid', stock, quoteId: quoteIdFor(stock) };
+    const status: StatusJson = { callId, status: 'Revealed', reveal: { feed: FEED, direction: 'UP', revealedAt: '1' } };
+    const mode = { recording, stock, reference };
+    return [
+      ['start', state({ ...mode })],
+      ['connected', state({ ...mode, step: 'connected', ...connected })],
+      ['quoted', state({ ...mode, step: 'quoted', ...connected, requirements, problems: [] })],
+      ['paid', state({ ...mode, step: 'paid', ...connected, receipt })],
+      ['paid, with its status', state({ ...mode, step: 'paid', ...connected, receipt, status })],
+      ['a looked-up call', state({ ...mode, lookup: { callId, status, error: null } })],
+    ];
+  }
+
+  it.each(STOCK_SYMBOLS.map((s) => [s]))('a call tagged %s: no screen names a ticker or a company', async (stock) => {
+    const reference = await serverReference('fresh', 'stocks');
+    const names = reference.entries.flatMap((x) => (x.token === null ? [] : [x.token.name, x.token.symbol]));
+    expect(names.length).toBe(2 * STOCK_SYMBOLS.length);
+    for (const [name, s] of await screens(stock, true)) {
+      const html = renderApp(s);
+      expect(tickersIn(html), name).toEqual([]);
+      for (const company of names) expect(html, `${name}: ${company}`).not.toContain(company);
+      expect(html, name).not.toContain('data-action="stock"');
+      expect(html, name).not.toContain('Read at');
+      expect(checkPageNotice(html), name).toEqual({ verdict: 'allowed', text: 'Allowed: within your limits' });
+    }
+  });
+
+  it('still shows what the demo needs: the quote, the quote id on the receipt, and the lookup line', async () => {
+    const [, , quoted, , paid, lookedUp] = await screens('NVDAc', true);
+    if (quoted === undefined || paid === undefined || lookedUp === undefined) throw new Error('screens');
+    expect(renderApp(quoted[1])).toContain('1.00 test USDC');
+    expect(renderApp(quoted[1])).toContain('data-action="pay"');
+    expect(renderApp(paid[1])).toContain(`Quote id <code>${quoteIdFor('NVDAc')}</code>`);
+    expect(renderApp(lookedUp[1])).toContain('Reference data is unavailable for a call looked up by its id');
+  });
+
+  it('out of recording mode the same screens do name the stock (so the check above can fail)', async () => {
+    const shown = (await screens('MSTRc', false)).map(([, s]) => renderApp(s));
+    for (const html of shown.slice(0, 5)) expect(tickersIn(html)).toContain('MSTRc');
+    expect(shown[0]).toContain('data-action="stock"');
   });
 });

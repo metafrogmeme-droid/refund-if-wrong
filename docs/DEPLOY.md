@@ -228,7 +228,7 @@ Create `deployments/base-sepolia.json` from the log and commit it in a draft PR.
   - The logged "lower bound" also works, because readers only use it as the block where event scans start.
 - **`contracts/broadcast/` is gitignored.** Keep it locally; it holds no keys.
 - **For `pnpm demo`** (the judges' command, `README.md` "For judges"), this file is all it needs. `apps/x402-server/demo.env` already sets `REFERENCE_DATA=on`: the nine stocks and their token addresses are built in, and no mock feed needs pairing. Until the file is in the repository, `pnpm demo` names it and starts nothing.
-- **For the recording server** (`pnpm --filter @riw/x402-server start`), set `REFERENCE_DATA=on` as well. `REFERENCE_TOKENS` is no longer read: the server refuses to start with it set.
+- **For the recording server** (`pnpm --filter @riw/x402-server start`), set `RECORDING=on` and leave `REFERENCE_DATA` unset or `off`: the public video names no real ticker (decided on 28 Dec 2026, `docs/DEMO.md` step 6), and the server refuses both at once. `REFERENCE_TOKENS` is no longer read: the server refuses to start with it set.
 
 ## 7. Check it
 

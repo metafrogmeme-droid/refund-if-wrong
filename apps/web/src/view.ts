@@ -137,13 +137,13 @@ function buy(state: State): string {
   if (state.error !== null) parts.push(`<p class="error" role="alert">${e(state.error)}</p>`);
   switch (state.step) {
     case 'start':
-      parts.push(stockPicker(state));
+      if (!state.recording) parts.push(stockPicker(state));
       parts.push(attestation(state));
       parts.push(`<button data-action="connect"${state.busy ? ' disabled' : ''}>Connect wallet</button>`);
       break;
     case 'connected':
       parts.push(`<p>Wallet <code>${e(state.account)}</code> on chain ${e(state.chainId)}.</p>`);
-      parts.push(stockPicker(state));
+      if (!state.recording) parts.push(stockPicker(state));
       parts.push(attestation(state));
       parts.push(`<button data-action="quote"${!state.attested || state.busy ? ' disabled' : ''}>Get a quote</button>`);
       break;
@@ -151,13 +151,16 @@ function buy(state: State): string {
       const req = state.requirements;
       if (req === null) break;
       const auth = req.extra.authorization;
+      // Recording mode: no stock symbol on screen (the public video names no real ticker).
+      const stockRow = state.recording
+        ? ''
+        : `<dt>Stock</dt><dd>${e(req.extra.stock)} <small>(reference data only: the call settles on the MOCK FEED)</small></dd>\n`;
       parts.push(`<dl class="quote">
 <dt>Price</dt><dd>${e(formatUsdc(req.maxAmountRequired))} test USDC</dd>
 <dt>Paid into</dt><dd>the escrow <code>${e(req.payTo)}</code></dd>
 <dt>Token</dt><dd><code>${e(req.asset)}</code></dd>
 <dt>Call id</dt><dd><code>${e(req.extra.callId)}</code></dd>
-<dt>Stock</dt><dd>${e(req.extra.stock)} <small>(reference data only: the call settles on the MOCK FEED)</small></dd>
-<dt>Quote valid until</dt><dd>${e(time((BigInt(auth.validBefore) - 1n).toString()))}</dd>
+${stockRow}<dt>Quote valid until</dt><dd>${e(time((BigInt(auth.validBefore) - 1n).toString()))}</dd>
 </dl>`);
       const problems = state.problems ?? [];
       if (problems.length > 0) {
@@ -175,7 +178,7 @@ function buy(state: State): string {
     case 'paid': {
       const r = state.receipt;
       if (r === null) break;
-      const tagged = r.stock === undefined ? '' : ` tagged ${e(r.stock)}`;
+      const tagged = r.stock === undefined || state.recording ? '' : ` tagged ${e(r.stock)}`;
       parts.push(
         `<p>Paid. Receipt for call <code>${e(r.callId)}</code>${tagged}, transaction <code>${e(r.txHash)}</code>.</p>`,
       );
@@ -183,7 +186,10 @@ function buy(state: State): string {
         parts.push(`<p>Quote id <code>${e(r.quoteId)}</code>: it carries the stock the call is tagged with.</p>`);
       }
       parts.push(`<button data-action="refresh"${state.busy ? ' disabled' : ''}>Refresh status</button>`);
-      if (state.status !== null) parts.push(renderStatus(state.status, state.reference, r.stock ?? null));
+      if (state.status !== null) {
+        // Recording mode: no reference data (it names the stock's token); the server keeps it off as well.
+        parts.push(renderStatus(state.status, state.recording ? null : state.reference, r.stock ?? null));
+      }
       break;
     }
     case 'blocked':
