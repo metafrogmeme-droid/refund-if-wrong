@@ -1,6 +1,6 @@
 CLAUDE BUILD BRIEF: REFUND-IF-WRONG SIGNALS
 Owner: HUMANOID-TRADERS / RUNECLAW. Approved by Patrick on 22 Nov 2026, 19:09 CET.
-Repo: github.com/metafrogmeme-droid/refund-if-wrong (private)
+Repo: github.com/metafrogmeme-droid/refund-if-wrong (public; GitHub, checked 28 Dec 2026)
 MVP chain: Base Sepolia only. Target: Base Builder Quest "Stocks Maxxing", Agentic Stock
 Finance track. Deadline 23:59 UTC on Sat 12 Dec 2026 (00:59 CET on Sun 13 Dec), the
 Quest's own. (Dates updated on 6 Dec 2026 with R1: until then this brief gave 5 Dec as the target.)

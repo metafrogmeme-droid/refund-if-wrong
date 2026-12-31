@@ -49,7 +49,7 @@ From `CLAUDE_BRIEF.md` section 10, with today's status:
 - [ ] **Record** the video from `video-script.md`.
 - [ ] **Post** on X from `x-post.md`: Version A, the standard post with the Loom link, tagging @buildonbase (decided on 26 Nov 2026).
 - [ ] **Submit** (Chief, once Patrick has reviewed the wording; decided on 7 Dec 2026) the form from `form.md`, with the X post's link and the track, so that it is received by 23:59 UTC on Sat 12 Dec 2026 (00:59 CET on Sun 13 Dec).
-- [ ] **Repo link:** the repo is private; linking it means making it public, which needs Patrick's yes (brief section 10).
+- [ ] **Repo link:** the repo is public (GitHub, checked 28 Dec 2026), so it can be linked.
 - [ ] **Eligibility:** 18+, not OFAC-sanctioned; Patrick confirms the Team Representative. The entry path is Build Something New, with the wording in `form.md` (approved on 6 Dec 2026).
 - [ ] **The disclaimer** is in the post, the video, the repo and the UI. Repo and UI: done, and checked by `test/claims.test.ts`.
 - [ ] **Patrick reads the Official Rules,** in particular the licence (section 11) and the arbitration agreement (section 15 and Appendix 1). The brief's "sections 10 and 15" predates the current numbering: section 10 is now Prizes.
@@ -65,6 +65,6 @@ From `CLAUDE_BRIEF.md` section 10, with today's status:
 - the form names the track and the entry path, and says what was built during the Quest Period: the repository's start date and every merged pull request;
 - the form says testnet only, test funds only and no US users, and keeps the mock feed labelled;
 - every document states the deadline, 12 Dec, the same way, and none still presents 5 Dec as the target;
-- no draft calls the repo public: it is private, and making it public needs Patrick's yes;
+- no draft calls the repo private: GitHub shows it as public (checked 28 Dec 2026);
 - the form says that Patrick reviews the wording and Chief submits it, and its disclosures are marked as a draft for Patrick's review;
 - the token answer, for a form that asks about one, is one row of the form's table, and no other line of the drafts answers it.

@@ -365,20 +365,52 @@ describe('every submission draft', () => {
     expect(read(path)).toMatch(/\*\*Drafts? only\./);
   });
 
-  // The repo is private (it was public at creation on 22 Nov 2026). Making it public needs Patrick's yes (brief
-  // section 10), so no draft may say it is public.
-  const PUBLIC_REPO = [/\bis public\b/i, /\breports?\b[^.\n]*\bas public\b/i];
+  // GitHub shows the repo as public (checked 28 Dec 2026). It was private on 7 Dec 2026, and until then no draft could
+  // say it was public. Now no draft may say it is private.
+  const PRIVATE_REPO = [/\bis private\b/i, /\breports?\b[^.\n]*\bas private\b/i];
 
-  it.each(files)('%s does not say the repo is public', (path) => {
+  it.each(files)('%s does not say the repo is private', (path) => {
     const text = read(path);
-    for (const pattern of PUBLIC_REPO) expect(text).not.toMatch(pattern);
+    for (const pattern of PRIVATE_REPO) expect(text).not.toMatch(pattern);
   });
 
-  it('the public-repo check catches both wordings, and allows saying what making it public needs', () => {
-    for (const claim of ['The repo is public.', 'GitHub reports the repo as public.']) {
-      expect(PUBLIC_REPO.some((p) => p.test(claim))).toBe(true);
+  it('the private-repo check catches both wordings, and allows saying what it was before', () => {
+    for (const claim of ['The repo is private.', 'GitHub reports the repo as private.']) {
+      expect(PRIVATE_REPO.some((p) => p.test(claim))).toBe(true);
     }
-    expect(PUBLIC_REPO.some((p) => p.test('Linking it means making it public, which needs a yes.'))).toBe(false);
+    expect(PRIVATE_REPO.some((p) => p.test('It was private on 7 Dec 2026.'))).toBe(false);
+  });
+});
+
+describe('the repo is public (GitHub, checked 28 Dec 2026)', () => {
+  const PUBLIC = 'the repo is public (GitHub, checked 28 Dec 2026)';
+
+  it('CLAUDE_BRIEF.md gives it as public', () => {
+    expect(read('CLAUDE_BRIEF.md')).toMatch(
+      /^Repo: github\.com\/metafrogmeme-droid\/refund-if-wrong \(public; GitHub, checked 28 Dec 2026\)$/m,
+    );
+  });
+
+  it("the checklist's repo link says so", () => {
+    expect(squash(read('docs/submission/README.md'))).toContain(`- [ ] **Repo link:** ${PUBLIC}, so it can be linked.`);
+  });
+
+  it("the form's Repository row links it, says so, and leaves linking it to Patrick", () => {
+    const row = read('docs/submission/form.md')
+      .split('\n')
+      .find((line) => line.startsWith('| Repository |'));
+    expect(row).toBe(
+      `| Repository | \`https://github.com/metafrogmeme-droid/refund-if-wrong\`, if Patrick agrees to link it; ${PUBLIC} |`,
+    );
+  });
+
+  it('docs/PLAN.md no longer calls the repo private, and its question 1 records the update', () => {
+    const plan = squash(read('docs/PLAN.md'));
+    expect(plan).not.toMatch(/\b(?:this repo|`refund-if-wrong`) is (?:\*\*)?private\b/i);
+    expect(plan).toContain(
+      '**Update, 28 Dec 2026:** GitHub shows the repo as public (it was still private when checked on 7 Dec 2026).',
+    );
+    expect(plan).toContain('This repo is public now (question 1).');
   });
 });
 
