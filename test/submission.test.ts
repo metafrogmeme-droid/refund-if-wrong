@@ -581,3 +581,45 @@ describe('the stock lines', () => {
     );
   });
 });
+
+// Decided on 28 Dec 2026: the public video and the X post name no real ticker. Their drafts already say so ("no real
+// tickers or company names"); this keeps their text to it. A ticker is a symbol a call can be tagged with, with or
+// without its "c", or one of the two asked about (SPXCc, left out, and SPCXc, not added).
+describe('the public drafts name no real ticker (decided on 28 Dec 2026)', () => {
+  const TICKERS = [...STOCK_SYMBOLS, 'SPXCc', 'SPCXc'].flatMap((s) => [s, s.slice(0, -1)]);
+  const tickersIn = (text: string) => TICKERS.filter((t) => new RegExp(`\\b${t}\\b`).test(text));
+
+  it('the check finds a ticker, with or without its "c" and its "$"', () => {
+    expect(tickersIn('Watch NVDAc, $TSLA and SPXC. A meta note.')).toEqual(['NVDAc', 'TSLA', 'SPXC']);
+  });
+
+  it.each(['docs/submission/video-script.md', 'docs/submission/x-post.md'])('%s names none', (path) => {
+    expect(tickersIn(read(path))).toEqual([]);
+  });
+});
+
+// Decided on 28 Dec 2026: recording mode for the public video. The run sheet sets RECORDING=on for the server and the
+// seller agent, with reference data off; the deploy guide no longer turns reference data on for the recording server.
+describe('recording mode in the run sheet (decided on 28 Dec 2026)', () => {
+  it('docs/DEMO.md sets RECORDING=on for the server and the seller agent, and checks the page before recording', () => {
+    const demo = squash(read('docs/DEMO.md'));
+    const step = demo.slice(demo.indexOf('**Recording mode (decided on 28 Dec 2026).**'));
+    expect(step.length).toBeLessThan(demo.length);
+    for (const part of ['`RECORDING=on`', 'the seller agent', '`REFERENCE_DATA`', 'no stock picker']) {
+      expect(step, part).toContain(part);
+    }
+  });
+
+  it('docs/DEPLOY.md no longer turns reference data on for the recording server', () => {
+    const deploy = squash(read('docs/DEPLOY.md'));
+    expect(deploy).not.toMatch(/For the recording server[^.]*set `REFERENCE_DATA=on`/);
+    expect(deploy).toMatch(/For the recording server[^.]*`RECORDING=on`/);
+  });
+
+  it.each(['apps/x402-server/.env.example', 'apps/x402-server/README.md', 'apps/seller-agent/README.md'])(
+    '%s names RECORDING',
+    (path) => {
+      expect(read(path)).toMatch(/RECORDING=/);
+    },
+  );
+});

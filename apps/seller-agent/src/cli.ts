@@ -67,6 +67,7 @@ Options:
   --live                  send the step on Base Sepolia (84532) with the seller key; off by default
 
 Environment: DEPLOYMENT_FILE (required), RPC_URL, SELLER_STATE_DIR (default: .seller at the repository root).
+RECORDING=on: the output leaves the stock out, for the public video (off by default).
 Live mode only: SELLER_KEY_FILE, a key file outside the repository that only its owner can read (chmod 600),
 holding the key of the escrow's seller. SELLER_KEY is refused. Live openings are kept in <SELLER_STATE_DIR>/openings.
 The opening (feed, direction, salt) is never printed before reveal; the salt never; the key never.`;
@@ -104,6 +105,21 @@ function json(value: unknown): string {
 }
 
 class UsageError extends Error {}
+
+/**
+ * Recording mode (decided on 28 Dec 2026: the public video names no real ticker, and scenes 8 to 10 show this output).
+ * RECORDING=on leaves the stock out of the printed result; the call is still checked against its quote id.
+ */
+function recordingMode(env: Record<string, string | undefined>): boolean {
+  const value = (env.RECORDING ?? '').trim().toLowerCase();
+  if (value !== '' && value !== 'on' && value !== 'off')
+    throw new UsageError('RECORDING must be on or off (unset: off)');
+  return value === 'on';
+}
+
+function withoutStock(result: object): object {
+  return Object.fromEntries(Object.entries(result).filter(([key]) => key !== 'stock'));
+}
 
 /**
  * One line, without request details: viem's full messages can include the RPC URL, which may carry an API key, so
@@ -199,6 +215,7 @@ export async function runCli(
       io.out(USAGE);
       return 0;
     }
+    const recording = recordingMode(env);
     if (command === 'address') {
       const account = loadSellerKey(env, deps);
       if (account === undefined) throw new Error('no seller key: set SELLER_KEY_FILE first (docs/DEPLOY.md step 1)');
@@ -254,7 +271,7 @@ export async function runCli(
         : command === 'reveal'
           ? await revealCall(agent, id, quote)
           : await settleCall(agent, id, quote);
-    io.out(json(result));
+    io.out(json(recording ? withoutStock(result) : result));
     return 0;
   } catch (error) {
     if (error instanceof BlockedError) {

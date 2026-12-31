@@ -1,7 +1,7 @@
 import { ChainNotAllowedError } from '@riw/adapter-base';
 import { STOCK_SYMBOLS } from '@riw/core';
 import { describe, expect, it } from 'vitest';
-import { describeGeo, describeReference, loadConfig } from '../src/config.ts';
+import { describeGeo, describeRecording, describeReference, loadConfig } from '../src/config.ts';
 import { BASE_MAINNET_STOCKS } from '../src/reference/stocks.ts';
 
 const A = (n: number) => `0x${n.toString(16).padStart(40, '0')}`;
@@ -220,6 +220,45 @@ describe('loadConfig: reference data (R2, Base mainnet, read-only)', () => {
     ],
   ])('refuses %s', (_name, env, error) => {
     expect(() => loadConfig({ ...base, ...env }, readText)).toThrow(error);
+  });
+});
+
+// Decided on 28 Dec 2026: the public video names no real ticker. RECORDING=on marks the page, which then shows no stock
+// symbol. Reference data stays off with it: its block names the stock's token.
+describe('loadConfig: recording mode (decided on 28 Dec 2026)', () => {
+  const base = { DEPLOYMENT_FILE: 'sepolia.json', ...DB, GEO_DB_PATH: 'x' };
+
+  it.each([[undefined], [''], ['off'], [' OFF ']])('is off by default: %j', (RECORDING) => {
+    expect(loadConfig({ ...base, RECORDING }, readText)).not.toHaveProperty('recording');
+  });
+
+  it('on: the page is marked, and reference data stays off', () => {
+    for (const RECORDING of ['on', ' On ']) {
+      const config = loadConfig({ ...base, RECORDING }, readText);
+      expect(config.recording).toBe(true);
+      expect(config).not.toHaveProperty('reference');
+      expect(loadConfig({ ...base, RECORDING, REFERENCE_DATA: 'off' }, readText).recording).toBe(true);
+    }
+  });
+
+  it.each([
+    ['another value', { RECORDING: 'yes' }, /^RECORDING must be on or off \(unset: off\)$/],
+    [
+      'reference data on as well',
+      { RECORDING: 'on', REFERENCE_DATA: 'on' },
+      /^RECORDING=on needs REFERENCE_DATA off: the reference data names the stock beside each call/,
+    ],
+  ])('refuses %s', (_name, env, error) => {
+    expect(() => loadConfig({ ...base, ...env }, readText)).toThrow(error);
+  });
+});
+
+describe('describeRecording: what the operator is told at startup', () => {
+  it('says whether recording mode is on, and names no stock', () => {
+    expect(describeRecording(false)).toBe('recording mode: off');
+    const on = describeRecording(true);
+    expect(on).toBe('recording mode: on (the page shows no stock symbol; reference data is off)');
+    for (const stock of STOCK_SYMBOLS) expect(on).not.toContain(stock);
   });
 });
 

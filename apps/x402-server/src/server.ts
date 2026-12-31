@@ -6,7 +6,7 @@ import { LOCAL_CHAIN_ID, caip2, createBaseAdapter, escrowAbi, quoteTypedData } f
 import { DEFAULT_TERMS, type Hex, newStockQuoteId } from '@riw/core';
 import { type Account, type Chain, type Transport, type WalletClient, createPublicClient, http } from 'viem';
 import { baseSepolia, foundry } from 'viem/chains';
-import { createApp } from './app.ts';
+import { createApp, markForRecording } from './app.ts';
 import type { ServerConfig } from './config.ts';
 import { parseCountryCsv } from './geo/dbip.ts';
 import { createCountryResolver } from './geo/resolve.ts';
@@ -89,6 +89,12 @@ export async function startServer(
   if (shell !== undefined) {
     const check = checkPageNotice(shell);
     if (check.verdict !== 'allowed') throw new RefusedError(check);
+    // Recording mode (28 Dec 2026): the page must take the mark that hides the stock symbols.
+    if (config.recording === true && markForRecording(shell) === null) {
+      throw new Error(
+        'RECORDING=on: the page has no single <div id="app"> to mark, so it would show stock symbols; not started',
+      );
+    }
   }
 
   const { geo } = config;
@@ -149,6 +155,7 @@ export async function startServer(
     ...(paid === undefined ? {} : { paid }),
     ...(config.webDir === undefined ? {} : { webDir: config.webDir }),
     ...(reference === undefined ? {} : { reference }),
+    ...(config.recording === true ? { recording: true } : {}),
   });
 
   const server = await new Promise<ReturnType<typeof serve>>((resolve, reject) => {

@@ -7,6 +7,7 @@ import {
   DISCLAIMER,
   DOWN,
   type EscrowView,
+  STOCK_SYMBOLS,
   type Hex,
   type TxRef,
   deriveCallId,
@@ -50,7 +51,7 @@ const base = {
   paidAt: 1_000n,
 };
 
-function harness(view: EscrowView | null, now = 1_010n) {
+function harness(view: EscrowView | null, now = 1_010n, extraEnv: Record<string, string> = {}) {
   const state = { view };
   const reads: SellerReads = {
     chainId: 'eip155:84532',
@@ -62,7 +63,7 @@ function harness(view: EscrowView | null, now = 1_010n) {
   const makeChain = vi.fn(() => ({ reads, now: () => Promise.resolve(now) }));
   const deps: CliDeps = { readText: () => deploymentJson, makeChain };
   const root = mkdtempSync(join(tmpdir(), 'riw-cli-'));
-  const env = { DEPLOYMENT_FILE: 'deployments/base-sepolia.json', SELLER_STATE_DIR: root };
+  const env = { DEPLOYMENT_FILE: 'deployments/base-sepolia.json', SELLER_STATE_DIR: root, ...extraEnv };
   const out: string[] = [];
   const err: string[] = [];
   const io = { out: (l: string) => out.push(l), err: (l: string) => err.push(l) };
@@ -147,6 +148,10 @@ describe('runCli', () => {
     expect(await h.run('seal', CALL_ID, '--quote-id', other)).toBe(0);
     expect(parse(h.out)).toEqual({ kind: 'skipped', reason: 'quote_id_not_for_call' });
     expect(existsSync(join(h.root, 'dry-run'))).toBe(false);
+  });
+
+  it('the usage names recording mode', () => {
+    expect(USAGE).toMatch(/RECORDING=on/);
   });
 
   it('the usage asks for the quote id from the receipt', () => {
@@ -571,5 +576,67 @@ describe('the default chain access', () => {
     expect(() => defaultCliDeps.makeChain(local, 'http://127.0.0.1:9', privateKeyToAccount(SELLER_KEY))).toThrow(
       'Blocked by your rule: live mode runs on Base Sepolia (84532) only, not on chain 31337. Nothing was sent.',
     );
+  });
+});
+
+// Decided on 28 Dec 2026: the public video names no real ticker. Scenes 8 to 10 show the agent's output, so with
+// RECORDING=on it leaves the stock out. The call is still checked against its quote id, as always.
+describe('runCli: recording mode (decided on 28 Dec 2026)', () => {
+  const TICKER = new RegExp(`\\b(?:${STOCK_SYMBOLS.map((s) => s.slice(0, -1)).join('|')})c?\\b`);
+  const ON = { RECORDING: 'on' };
+
+  it('seal, reveal and settle print no stock symbol, and otherwise the same result', async () => {
+    const h = harness({ ...base, status: 'Paid' }, 1_010n, ON);
+    expect(await h.run('seal', CALL_ID, ...QUOTE)).toBe(0);
+    const sealed = parse(h.out);
+    expect(sealed).toMatchObject({ kind: 'sealed', dryRun: true, callId: CALL_ID });
+    expect(sealed).not.toHaveProperty('stock');
+
+    const view: EscrowView = { ...base, status: 'Sealed', commitment: sealed.commitment as Hex, sealedAt: 1_005n };
+    const later = harness(view, 1_005n + DEFAULT_TERMS.horizon);
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = await runCli(
+      ['reveal', CALL_ID, ...QUOTE],
+      { DEPLOYMENT_FILE: 'x', SELLER_STATE_DIR: h.root, RECORDING: ' On ' },
+      { out: (l) => out.push(l), err: (l) => err.push(l) },
+      { readText: () => deploymentJson, makeChain: later.makeChain },
+    );
+    expect(code).toBe(0);
+    expect(parse(out)).toMatchObject({ kind: 'revealed', dryRun: true });
+    expect(parse(out)).not.toHaveProperty('stock');
+
+    const settle = harness(
+      { ...view, status: 'Revealed', plaintext: { feed: FEED, direction: DOWN }, revealedAt: 3_000n },
+      3_010n,
+      ON,
+    );
+    expect(await settle.run('settle', CALL_ID, ...QUOTE)).toBe(0);
+    expect(parse(settle.out)).toMatchObject({ kind: 'waiting', callId: CALL_ID });
+    expect(parse(settle.out)).not.toHaveProperty('stock');
+
+    for (const printed of [
+      [...h.out, ...h.err],
+      [...out, ...err],
+      [...settle.out, ...settle.err],
+    ]) {
+      expect(printed.join('\n')).not.toMatch(TICKER);
+    }
+  });
+
+  it('off (unset, empty or off): the stock is printed, as before', async () => {
+    for (const RECORDING of ['', 'off', 'OFF']) {
+      const h = harness({ ...base, status: 'Paid' }, 1_010n, { RECORDING });
+      expect(await h.run('seal', CALL_ID, ...QUOTE)).toBe(0);
+      expect(parse(h.out)).toMatchObject({ stock: 'MSTRc' });
+    }
+  });
+
+  it('another value: refused before anything is read', async () => {
+    const h = harness({ ...base, status: 'Paid' }, 1_010n, { RECORDING: 'yes' });
+    expect(await h.run('seal', CALL_ID, ...QUOTE)).toBe(1);
+    expect(h.err).toContain('error: RECORDING must be on or off (unset: off)');
+    expect(h.makeChain).not.toHaveBeenCalled();
+    expect(h.out).toEqual([]);
   });
 });

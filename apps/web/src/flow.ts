@@ -34,6 +34,11 @@ export interface State {
   lookup: { callId: string; status: StatusJson | null; error: string | null } | null;
   /** R2: reference data from Base mainnet (read-only), shown beside each call; null when the server has none. */
   reference: ReferenceJson | null;
+  /**
+   * Recording mode (28 Dec 2026, for the public video): the server marked the page (RECORDING=on), so no screen shows a
+   * stock symbol. The call is tagged with the default stock, which cannot be changed.
+   */
+  recording: boolean;
 }
 
 export function initialState(): State {
@@ -51,6 +56,7 @@ export function initialState(): State {
     error: null,
     lookup: null,
     reference: null,
+    recording: false,
   };
 }
 
@@ -58,6 +64,8 @@ export interface FlowDeps {
   fetch: Fetch;
   wallet: Eip1193 | null;
   onChange: (state: State) => void;
+  /** Recording mode: the page's mark from the server (main.ts reads it). Default off. */
+  recording?: boolean;
 }
 
 const CALL_ID = /^0x[0-9a-fA-F]{64}$/;
@@ -70,7 +78,7 @@ const NOT_TAKING_PAYMENTS = 'This server is not taking payments right now.';
  * through the server (which relays it to the escrow), then follow the call's status.
  */
 export function createFlow(deps: FlowDeps) {
-  let state = initialState();
+  let state: State = { ...initialState(), recording: deps.recording === true };
   const set = (patch: Partial<State>) => {
     state = { ...state, ...patch };
     deps.onChange(state);
@@ -95,7 +103,7 @@ export function createFlow(deps: FlowDeps) {
 
     /** Picks the stock the call is tagged with; only before a quote is asked for, and only one on the list. */
     setStock(stock: string) {
-      if (state.step !== 'start' && state.step !== 'connected') return;
+      if (state.recording || (state.step !== 'start' && state.step !== 'connected')) return;
       if (!isStockSymbol(stock)) {
         set({ error: `Unknown stock: pick one of ${STOCK_SYMBOLS.join(', ')}.` });
         return;

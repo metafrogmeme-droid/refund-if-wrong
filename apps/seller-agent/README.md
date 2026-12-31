@@ -29,6 +29,7 @@ Each step needs `--quote-id`: the call's quote id, from its receipt. It carries 
 - **Checked first.** The call id must be made from that quote id and the call's buyer, as the escrow makes it. Otherwise the step is `skipped` with `quote_id_not_for_call`, before anything is stored or sent.
 - **A quote id without a stock on the list** is `skipped` with `unknown_stock`.
 - **Every result names the stock** (`"stock": "NVDAc"`). The stock is public: it says nothing about the call's feed or direction.
+- **Recording mode (decided on 28 Dec 2026):** with `RECORDING=on` the output leaves the stock out, for the public video, which names no real ticker (`docs/DEMO.md` step 6). The quote id is still checked first. A value other than `on` or `off` is refused before anything is read.
 
 ## The opening store (threat model T7)
 

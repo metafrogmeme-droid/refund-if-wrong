@@ -102,6 +102,11 @@ checked on-chain.
 - **Left out: SPXCc.** It was asked for, but the API did not list it on 12 Dec 2026, so its address could not be
   verified from an official source. The API lists `SPCXc` (Space Exploration Technologies Corp.), a different symbol;
   it was not added.
+- **Re-checked on 28 Dec 2026** (10:10:33 to 10:10:44 UTC): the API now lists 569 tokens on two pages
+  (`page_size=500`, then its `page_token`). SPXCc is still not among them, so it stays out, and SPCXc is still not
+  added (decided on 28 Dec 2026). The nine token addresses above are unchanged. SHA-256 of the two pages as
+  downloaded: `92c2f9e407f22fa43bcba012acfde00dd52e206f864f0c54cfb3de58de91ea5d` and
+  `276aaf29a532a3d4397ccd5eb252f0679ac01e49ac6bda3dd38f4eb625e9df83`. The recorded fixtures are unchanged.
 - The NAV feed is not stored in the repository: the server takes it from the API's `/nav-feeds` list each time.
 
 ## Built during the Quest Period

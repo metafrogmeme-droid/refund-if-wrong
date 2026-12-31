@@ -105,6 +105,22 @@ describe('startServer: the notice checks', () => {
     );
   });
 
+  // Decided on 28 Dec 2026: the public video names no real ticker (RECORDING=on, config.ts).
+  it('recording mode: serves the real page marked, and refuses to start with a page it cannot mark', async () => {
+    const server = await start(EDGE, { webDir: WEB_DIR, recording: true });
+    const page = await (await fetch(`${server.url}/`, { headers: DE })).text();
+    expect(page).toContain('<div id="app" data-recording="on">');
+    expect(checkPageNotice(page).verdict).toBe('allowed');
+
+    const dir = mkdtempSync(join(tmpdir(), 'riw-shell-'));
+    const shell = readFileSync(join(WEB_DIR, 'index.html'), 'utf8');
+    writeFileSync(join(dir, 'index.html'), shell.replace('<div id="app">', '<div id="root">'));
+    await expect(start(EDGE, { webDir: dir })).resolves.toBeDefined();
+    await expect(start(EDGE, { webDir: dir, recording: true })).rejects.toThrow(
+      'RECORDING=on: the page has no single <div id="app"> to mark, so it would show stock symbols; not started',
+    );
+  });
+
   it('starts without a page when the directory has no index.html yet: the page then answers 404', async () => {
     const server = await start(EDGE, { webDir: mkdtempSync(join(tmpdir(), 'riw-shell-')) });
     expect((await fetch(`${server.url}/`, { headers: DE })).status).toBe(404);

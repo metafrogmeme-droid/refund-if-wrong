@@ -46,6 +46,17 @@ export interface AppDeps {
   webDir?: string;
   /** R2: reference data from Base mainnet, read-only (reference/service.ts). Absent: no /reference route. */
   reference?: ReferenceService;
+  /** Recording mode (28 Dec 2026): the page is served marked, and shows no stock symbol (config.ts, RECORDING). */
+  recording?: boolean;
+}
+
+/** Where recording mode marks the page: the page's root, which must be in the shell exactly once. */
+export const RECORDING_MARK = '<div id="app">';
+const RECORDING_MARKED = '<div id="app" data-recording="on">';
+
+/** The shell marked for recording mode, or null when it has no single place for the mark. */
+export function markForRecording(shell: string): string | null {
+  return shell.split(RECORDING_MARK).length === 2 ? shell.replace(RECORDING_MARK, RECORDING_MARKED) : null;
 }
 
 /** What @hono/node-server puts in c.env. Only the socket's peer address is read. */
@@ -166,7 +177,10 @@ export function createApp(deps: AppDeps): Hono<{ Bindings: Bindings }> {
         return c.json({ error: 'not_found' }, 404);
       }
       if (checkPageNotice(shell).verdict !== 'allowed') return c.json({ error: 'page_without_notice', ...notice }, 503);
-      return c.body(shell, 200, { 'content-type': 'text/html; charset=utf-8' });
+      // Recording mode: a page that cannot be marked would show stock symbols, so it is not served.
+      const page = deps.recording === true ? markForRecording(shell) : shell;
+      if (page === null) return c.json({ error: 'page_without_recording_mark', ...notice }, 503);
+      return c.body(page, 200, { 'content-type': 'text/html; charset=utf-8' });
     });
     // Only the stylesheet and compiled scripts by plain names: nothing else in the directory is reachable.
     app.get('/app/:file', (c) => {

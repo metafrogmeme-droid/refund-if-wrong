@@ -6,7 +6,7 @@ import {
   DBIP_ATTRIBUTION,
   DBIP_URL,
   DISCLAIMER,
-  LOOKUP_REFERENCE_NOTE,
+  LOOKUP_REFERENCE_UNAVAILABLE,
   MECHANISM,
   MOCK_FEED_NOTICE,
   NO_US_NOTICE,
@@ -53,16 +53,28 @@ function referenceEntry(x: ReferenceEntry): string {
   return `<li>${token} ${nav}</li>`;
 }
 
+/** A call shown without its reference data says so, and why, under the same label (28 Dec 2026: no silent blank). */
+function referenceUnavailable(why: string): string {
+  return `<section class="reference"><h3>${e(REFERENCE_LABEL)}</h3><p>${e(why)}</p></section>`;
+}
+
 /**
  * R2: the reference data beside a call, labelled: the entry of the stock the call is tagged with (the stock picker,
  * 12 Dec 2026). The tag says nothing about the sealed call's feed or direction (T7), so the block is the same before
- * and after reveal.
+ * and after reveal. Without an entry for the call, the block says reference data is unavailable, and why.
  */
-function renderReference(ref: ReferenceJson, stock: string): string {
+function renderReference(ref: ReferenceJson, stock: string | null): string {
   const head = `<section class="reference"><h3>${e(REFERENCE_LABEL)}</h3>`;
-  if (ref.state === 'unavailable') return `${head}<p>Reference data is unavailable right now.</p></section>`;
+  if (ref.state === 'unavailable') return referenceUnavailable('Reference data is unavailable right now.');
+  if (stock === null) {
+    return referenceUnavailable(
+      'Reference data is unavailable for this call: its receipt does not name the stock it is tagged with.',
+    );
+  }
   const entry = ref.entries.find((x) => x.stock === stock);
-  if (entry === undefined) return '';
+  if (entry === undefined) {
+    return referenceUnavailable(`Reference data is unavailable for ${stock}: the server has none for it.`);
+  }
   const read =
     ref.state === 'stale'
       ? `<p class="stale"><strong>STALE:</strong> the last refresh failed. This is the data read at ${e(ref.fetchedAt)}.</p>`
@@ -73,7 +85,8 @@ function renderReference(ref: ReferenceJson, stock: string): string {
 
 /**
  * One call's status, from the server's on-chain view, and beside it the reference data of the stock the call is
- * tagged with, when the server has some and the stock is known. Every value is escaped.
+ * tagged with, when the server has some: the data, or why it is unavailable. With reference data off (the default,
+ * R2), nothing beside it. Every value is escaped.
  */
 export function renderStatus(
   s: StatusJson,
@@ -103,7 +116,7 @@ export function renderStatus(
     const text = SETTLEMENT_TEXT[s.settlement.reason] ?? `${s.settlement.result} (${s.settlement.reason})`;
     rows.push(`<dt>Result</dt><dd>${e(text)} <small>${e(time(s.settlement.settledAt))}</small></dd>`);
   }
-  const beside = reference === null || stock === null ? '' : renderReference(reference, stock);
+  const beside = reference === null ? '' : renderReference(reference, stock);
   return `<dl class="status">${rows.join('')}</dl>${beside}`;
 }
 
@@ -124,13 +137,13 @@ function buy(state: State): string {
   if (state.error !== null) parts.push(`<p class="error" role="alert">${e(state.error)}</p>`);
   switch (state.step) {
     case 'start':
-      parts.push(stockPicker(state));
+      if (!state.recording) parts.push(stockPicker(state));
       parts.push(attestation(state));
       parts.push(`<button data-action="connect"${state.busy ? ' disabled' : ''}>Connect wallet</button>`);
       break;
     case 'connected':
       parts.push(`<p>Wallet <code>${e(state.account)}</code> on chain ${e(state.chainId)}.</p>`);
-      parts.push(stockPicker(state));
+      if (!state.recording) parts.push(stockPicker(state));
       parts.push(attestation(state));
       parts.push(`<button data-action="quote"${!state.attested || state.busy ? ' disabled' : ''}>Get a quote</button>`);
       break;
@@ -138,13 +151,16 @@ function buy(state: State): string {
       const req = state.requirements;
       if (req === null) break;
       const auth = req.extra.authorization;
+      // Recording mode: no stock symbol on screen (the public video names no real ticker).
+      const stockRow = state.recording
+        ? ''
+        : `<dt>Stock</dt><dd>${e(req.extra.stock)} <small>(reference data only: the call settles on the MOCK FEED)</small></dd>\n`;
       parts.push(`<dl class="quote">
 <dt>Price</dt><dd>${e(formatUsdc(req.maxAmountRequired))} test USDC</dd>
 <dt>Paid into</dt><dd>the escrow <code>${e(req.payTo)}</code></dd>
 <dt>Token</dt><dd><code>${e(req.asset)}</code></dd>
 <dt>Call id</dt><dd><code>${e(req.extra.callId)}</code></dd>
-<dt>Stock</dt><dd>${e(req.extra.stock)} <small>(reference data only: the call settles on the MOCK FEED)</small></dd>
-<dt>Quote valid until</dt><dd>${e(time((BigInt(auth.validBefore) - 1n).toString()))}</dd>
+${stockRow}<dt>Quote valid until</dt><dd>${e(time((BigInt(auth.validBefore) - 1n).toString()))}</dd>
 </dl>`);
       const problems = state.problems ?? [];
       if (problems.length > 0) {
@@ -162,7 +178,7 @@ function buy(state: State): string {
     case 'paid': {
       const r = state.receipt;
       if (r === null) break;
-      const tagged = r.stock === undefined ? '' : ` tagged ${e(r.stock)}`;
+      const tagged = r.stock === undefined || state.recording ? '' : ` tagged ${e(r.stock)}`;
       parts.push(
         `<p>Paid. Receipt for call <code>${e(r.callId)}</code>${tagged}, transaction <code>${e(r.txHash)}</code>.</p>`,
       );
@@ -170,7 +186,10 @@ function buy(state: State): string {
         parts.push(`<p>Quote id <code>${e(r.quoteId)}</code>: it carries the stock the call is tagged with.</p>`);
       }
       parts.push(`<button data-action="refresh"${state.busy ? ' disabled' : ''}>Refresh status</button>`);
-      if (state.status !== null) parts.push(renderStatus(state.status, state.reference, r.stock ?? null));
+      if (state.status !== null) {
+        // Recording mode: no reference data (it names the stock's token); the server keeps it off as well.
+        parts.push(renderStatus(state.status, state.recording ? null : state.reference, r.stock ?? null));
+      }
       break;
     }
     case 'blocked':
@@ -187,7 +206,7 @@ function lookup(state: State): string {
       : l.error !== null
         ? `<p class="error">${e(l.error)}</p>`
         : l.status !== null
-          ? `${renderStatus(l.status)}${state.reference === null ? '' : `<p>${e(LOOKUP_REFERENCE_NOTE)}</p>`}`
+          ? `${renderStatus(l.status)}${referenceUnavailable(LOOKUP_REFERENCE_UNAVAILABLE)}`
           : '';
   return `<section class="lookup"><h2>Check a call</h2>
 <form data-action="lookup"><input name="callId" placeholder="0x..." autocomplete="off" value="${e(l?.callId ?? '')}"><button type="submit">Check</button></form>${result}</section>`;
